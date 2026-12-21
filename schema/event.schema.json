@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/connectome-hud/schema/event.schema.json",
+  "title": "Connectome Event Message",
+  "description": "Fires an animated action-potential pulse cascade along an ordered sequence of node IDs.",
+  "type": "object",
+  "required": ["type", "path"],
+  "additionalProperties": true,
+  "properties": {
+    "type": {
+      "const": "event"
+    },
+    "id": {
+      "type": "string",
+      "description": "Optional unique event identifier for tape deduplication and replay."
+    },
+    "ts": {
+      "type": ["number", "string"],
+      "description": "Optional Unix timestamp (ms or s) or ISO-8601 timestamp."
+    },
+    "path": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Ordered list of node IDs visited by this signal. Single-item path pulses that node; 2+ items fire hop-by-hop along matching edges (or dynamic chords if no edge exists)."
+    },
+    "kind": {
+      "type": "string",
+      "description": "Semantic color key (cyan, amber, crimson, emerald, violet) or CSS hex string (#rrggbb)."
+    },
+    "intensity": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 3,
+      "default": 1,
+      "description": "Optional intensity multiplier scaling spark count and burst density."
+    },
+    "latency_ms": {
+      "type": "number",
+      "minimum": 1,
+      "description": "Optional hop latency in milliseconds; lower values travel faster."
+    },
+    "burst_count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120,
+      "description": "Optional explicit particle count per hop."
+    },
+    "label": {
+      "type": "string",
+      "description": "Optional human-readable label displayed in the event tape."
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Optional arbitrary payload shown in the inspector drawer when selected."
+    }
+  }
+}

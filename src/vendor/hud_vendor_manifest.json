@@ -1,0 +1,14 @@
+{
+  "three.module.min.js": {
+    "version": "0.187.0",
+    "url": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+    "bytes": 392177,
+    "sha256": "49bfc58c4097915b4fcf08ed1ee245c0da687f02d35908f38266dbd3d5324ac2"
+  },
+  "three.core.js": {
+    "version": "0.187.0",
+    "url": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js",
+    "bytes": 1474799,
+    "sha256": "613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578"
+  }
+}

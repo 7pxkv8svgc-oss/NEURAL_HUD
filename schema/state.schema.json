@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/connectome-hud/schema/state.schema.json",
+  "title": "Connectome State Message",
+  "description": "Updates per-node telemetry gauges, statuses, badges, and optional core reactor ring metrics.",
+  "type": "object",
+  "required": ["type"],
+  "additionalProperties": true,
+  "properties": {
+    "type": {
+      "const": "state"
+    },
+    "ts": {
+      "type": ["number", "string"],
+      "description": "Optional Unix timestamp (ms or s) or ISO-8601 timestamp."
+    },
+    "core": {
+      "type": "object",
+      "description": "Optional metrics driving the core node's quad-axis gyro rings and continuous stream.",
+      "additionalProperties": true,
+      "properties": {
+        "ring1": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Normalized 0..1 intensity/speed multiplier for inner metric gyro ring."
+        },
+        "ring2": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Normalized 0..1 intensity/speed multiplier for outer metric gyro ring."
+        },
+        "rate": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Continuous activity rate (e.g. requests/sec, tokens/sec, jobs/sec). Drives continuous pulse cascade from the core node."
+        },
+        "color": {
+          "type": "string",
+          "description": "Optional semantic color key or hex string for continuous core stream pulses."
+        }
+      }
+    },
+    "nodes": {
+      "type": "object",
+      "description": "Map of nodeId -> telemetry patch.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "load": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Normalized compute/utilization load (0..1)."
+          },
+          "mem": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Normalized memory/capacity usage (0..1)."
+          },
+          "temp": {
+            "type": "number",
+            "description": "Optional temperature in degrees Celsius."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ok", "warn", "err", "offline"],
+            "description": "Node health status."
+          },
+          "badge": {
+            "type": "string",
+            "description": "Optional short text appended to the node's 2D callout pin."
+          },
+          "meta": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Optional metadata merged into the node's inspector view."
+          }
+        }
+      }
+    }
+  }
+}

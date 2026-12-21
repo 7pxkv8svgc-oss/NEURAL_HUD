@@ -1,0 +1,176 @@
+/**
+ * Deterministic 3D layout helper for Connectome topologies.
+ *
+ * Uses explicit node `pos: [x, y, z]` whenever provided. Nodes without `pos`
+ * are arranged deterministically by `group` into balanced hemispheres / shells
+ * around the origin (with `core: true` placed at [0, 0, 0]).
+ */
+
+export function mulberry32(seed) {
+  let a = (seed >>> 0) || 1;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hashString(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Resolve 3D coordinates for every node in a topology message.
+ * Returns a Map<nodeId, [x, y, z]>.
+ */
+export function resolveNodePositions(nodes, edges = [], seed = 20260101) {
+  const positions = new Map();
+  const autoNodes = [];
+
+  for (const node of nodes) {
+    if (Array.isArray(node.pos) && node.pos.length === 3 && node.pos.every(Number.isFinite)) {
+      positions.set(node.id, [Number(node.pos[0]), Number(node.pos[1]), Number(node.pos[2])]);
+    } else if (node.core) {
+      positions.set(node.id, [0, 0, 0]);
+    } else {
+      autoNodes.push(node);
+    }
+  }
+
+  if (autoNodes.length === 0) {
+    return positions;
+  }
+
+  // Group non-core unpositioned nodes by `group`
+  const groups = new Map();
+  for (const node of autoNodes) {
+    const g = String(node.group || 'default');
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(node);
+  }
+
+  const groupKeys = Array.from(groups.keys()).sort();
+  const rand = mulberry32(Number.isFinite(seed) ? seed : hashString(groupKeys.join('|')));
+  const groupCount = groupKeys.length;
+  const hasCore = nodes.some((n) => n.core);
+
+  if (groupCount === 1) {
+    // Single group: spread across a balanced 3D shell
+    const list = groups.get(groupKeys[0]);
+    const shellR = hasCore ? Math.max(4.0, 2.8 + list.length * 0.25) : Math.max(3.6, 2.2 + list.length * 0.28);
+    list.forEach((node, idx) => {
+      const y = list.length === 1 ? 0 : 1 - (idx / (list.length - 1)) * 2;
+      const rAtY = Math.sqrt(Math.max(0, 1 - y * y));
+      const golden = idx * 2.399963229728653;
+      const x = Math.cos(golden) * rAtY * shellR;
+      const z = Math.sin(golden) * rAtY * shellR * 0.72;
+      positions.set(node.id, [round2(x), round2(y * shellR * 0.56), round2(z)]);
+    });
+    return positions;
+  }
+
+  // Multiple groups: distribute group centroids evenly around azimuth
+  // (2 groups cleanly form Left and Right hemispheres!)
+  groupKeys.forEach((gKey, gIdx) => {
+    const list = groups.get(gKey);
+    const angle =
+      groupCount === 2
+        ? (gIdx === 0 ? Math.PI : 0)
+        : (gIdx / groupCount) * Math.PI * 2 + (Math.PI / 6);
+    const dist = hasCore
+      ? Math.max(4.4, 3.8 + Math.min(2.4, list.length * 0.16))
+      : Math.max(3.6, 3.0 + Math.min(2.2, list.length * 0.16));
+
+    const cx = Math.cos(angle) * dist;
+    const cz = Math.sin(angle) * dist * 0.78;
+
+    // Arrange nodes inside the group cluster in a vertical-ish spiral disk
+    const spread = Math.max(1.5, Math.min(2.8, 0.9 + list.length * 0.32));
+    list.forEach((node, idx) => {
+      const n = list.length;
+      if (n === 1) {
+        positions.set(node.id, [round2(cx), round2((rand() - 0.5) * 0.8), round2(cz)]);
+        return;
+      }
+      const frac = idx / Math.max(1, n - 1);
+      const y = (frac - 0.5) * spread * 1.9;
+      const theta = idx * 2.399963229728653 + (gIdx * 0.9);
+      const rad = 0.75 + (idx % 3) * 0.42;
+      const x = cx + Math.cos(theta) * rad * 0.85;
+      const z = cz + Math.sin(theta) * rad * 1.15;
+      positions.set(node.id, [round2(x), round2(y), round2(z)]);
+    });
+  });
+
+  // Light deterministic repulsion pass to prevent pin/soma overlap
+  const allIds = Array.from(positions.keys());
+  const minDist = 1.9;
+  const fixed = new Set(
+    nodes
+      .filter((n) => (Array.isArray(n.pos) && n.pos.length === 3) || n.core)
+      .map((n) => n.id)
+  );
+
+  for (let iter = 0; iter < 18; iter++) {
+    for (let i = 0; i < allIds.length; i++) {
+      for (let j = i + 1; j < allIds.length; j++) {
+        const idA = allIds[i];
+        const idB = allIds[j];
+        const a = positions.get(idA);
+        const b = positions.get(idB);
+        let dx = b[0] - a[0];
+        let dy = b[1] - a[1];
+        let dz = b[2] - a[2];
+        let d = Math.hypot(dx, dy, dz);
+        if (d < 0.001) {
+          dx = 0.1;
+          dy = 0.05;
+          dz = 0.05;
+          d = Math.hypot(dx, dy, dz);
+        }
+        if (d < minDist) {
+          const push = (minDist - d) * 0.25;
+          const ux = dx / d;
+          const uy = dy / d;
+          const uz = dz / d;
+          if (!fixed.has(idA)) {
+            a[0] = round2(a[0] - ux * push);
+            a[1] = round2(a[1] - uy * push);
+            a[2] = round2(a[2] - uz * push);
+          }
+          if (!fixed.has(idB)) {
+            b[0] = round2(b[0] + ux * push);
+            b[1] = round2(b[1] + uy * push);
+            b[2] = round2(b[2] + uz * push);
+          }
+        }
+      }
+    }
+  }
+
+  return positions;
+}
+
+function round2(v) {
+  return Math.round(v * 100) / 100;
+}
+
+/**
+ * Compute bounding radius of a set of positions so the geodesic shell
+ * and camera distance automatically frame any topology.
+ */
+export function computeBoundingRadius(positions) {
+  let maxR = 4.2;
+  for (const [x, y, z] of positions.values()) {
+    const r = Math.hypot(x, y, z);
+    if (r > maxR) maxR = r;
+  }
+  return maxR;
+}

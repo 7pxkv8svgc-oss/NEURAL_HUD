@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>3D Neuronal Connectome HUD</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="hud-shell">
+  <header class="hud-header">
+    <div class="hud-brand">
+      <h1>Connectome HUD</h1>
+      <span id="conn-status" class="status-tag">INIT</span>
+    </div>
+
+    <nav class="hud-nav" aria-label="Controls">
+      <select id="source-select" aria-label="Data source">
+        <option value="demo:homelab">Demo: Homelab LAN</option>
+        <option value="demo:microservices">Demo: Microservices</option>
+        <option value="sse">Live SSE</option>
+        <option value="ws">Live WebSocket</option>
+      </select>
+
+      <span id="endpoint-bar" class="endpoint-bar">
+        <input id="endpoint-input" type="text" placeholder="http://localhost:8080/events" aria-label="Stream URL" />
+        <button id="btn-connect" type="button">Connect</button>
+      </span>
+
+      <button id="btn-surge" type="button">Surge</button>
+      <button id="btn-orbit" type="button" class="active">Orbit</button>
+      <button id="btn-reset" type="button">Reset View</button>
+      <button id="btn-rail" type="button" class="active">Inspector</button>
+
+      <div class="theme-switcher" role="group" aria-label="Theme">
+        <button type="button" data-theme-btn="obsidian" class="active">OBS</button>
+        <button type="button" data-theme-btn="paper">PPR</button>
+        <button type="button" data-theme-btn="amber">AMB</button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="desk" class="hud-desk">
+    <section id="stage-col">
+      <div id="canvas-wrap"></div>
+      <div class="packet-legend" aria-hidden="true">
+        <span class="legend-item"><i class="legend-dot ld-cyan"></i>CYAN</span>
+        <span class="legend-item"><i class="legend-dot ld-emerald"></i>EMERALD</span>
+        <span class="legend-item"><i class="legend-dot ld-amber"></i>AMBER</span>
+        <span class="legend-item"><i class="legend-dot ld-violet"></i>VIOLET</span>
+        <span class="legend-item"><i class="legend-dot ld-crimson"></i>CRIMSON</span>
+      </div>
+    </section>
+
+    <aside id="rail" aria-label="Inspector">
+      <div class="card">
+        <h2>
+          <span>Node Inspector</span>
+          <span id="topo-label"></span>
+        </h2>
+        <div id="node-detail" class="empty-hint">Click any node pin or card to inspect metadata and telemetry.</div>
+      </div>
+
+      <div class="card nodes-card">
+        <h2>
+          <span>Nodes</span>
+          <span id="node-count">0</span>
+        </h2>
+        <div id="nodes-grid" class="nodes-scroll"></div>
+      </div>
+
+      <div class="card tape-card">
+        <h2>
+          <span>Event Tape</span>
+          <span id="event-count">0</span>
+        </h2>
+        <div class="tape-wrap">
+          <table class="tape-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Path / Label</th>
+                <th>ms</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="tape-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
