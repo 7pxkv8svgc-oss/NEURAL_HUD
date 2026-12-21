@@ -4,7 +4,7 @@ A standalone, open-source, domain-agnostic **3D Neuronal Connectome HUD** built 
 
 Feed it any graph of nodes, edges, telemetry states, and event paths to visualize live topologies: homelab LAN infrastructure, microservice meshes, data pipelines, CI/CD graphs, or agent swarms.
 
-![Connectome HUD screenshot placeholder](docs/screenshot-placeholder.png)
+![3D Neuronal Connectome HUD showing the Homelab LAN demo](docs/screenshot.jpg)
 
 ## Highlights
 

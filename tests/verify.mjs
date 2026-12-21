@@ -42,9 +42,11 @@ function walkFiles(dir, out = []) {
 const files = walkFiles(ROOT);
 
 // 1. Verify zero forbidden domain-specific terms & LF line endings
+const BINARY_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.ico', '.woff2']);
 for (const file of files) {
   const rel = path.relative(ROOT, file);
   if (rel.endsWith('verify.mjs')) continue;
+  if (BINARY_EXTS.has(path.extname(file).toLowerCase())) continue;
   const content = fs.readFileSync(file, 'utf8');
   assert.equal(content.includes('\r\n'), false, `CRLF found in ${rel}`);
   const lower = content.toLowerCase();
