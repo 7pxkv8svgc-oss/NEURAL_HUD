@@ -1,5 +1,7 @@
 # 3D Neuronal Connectome HUD
 
+**Live Demo:** [https://7pxkv8svgc-oss.github.io/NEURAL_HUD/](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/) · [Homelab LAN](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/?preset=homelab) · [Microservices](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/?preset=microservices)
+
 A standalone, open-source, domain-agnostic **3D Neuronal Connectome HUD** built with vendored Three.js (zero build step, zero external CDNs, zero WebGL post-processing bloom passes).
 
 Feed it any graph of nodes, edges, telemetry states, and event paths to visualize live topologies: homelab LAN infrastructure, microservice meshes, data pipelines, CI/CD graphs, or agent swarms.
