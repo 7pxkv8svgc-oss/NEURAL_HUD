@@ -90,15 +90,35 @@ for (const [id, p1] of homelabPos1.entries()) {
   assert.ok(p1.every(Number.isFinite), `Non-finite position for ${id}`);
 }
 assert.deepEqual(homelabPos1.get('core-sw'), [0, 0, 0], 'Core node must sit at origin');
-assert.ok(computeBoundingRadius(homelabPos1) >= 4.2);
+assert.ok(computeBoundingRadius(homelabPos1) >= 6.5);
 
-// Verify explicit positions are respected verbatim
+// Verify clearance between all auto-laid-out nodes and live spread scaling
+const homelabIds = Array.from(homelabPos1.keys());
+for (let i = 0; i < homelabIds.length; i++) {
+  for (let j = i + 1; j < homelabIds.length; j++) {
+    const a = homelabPos1.get(homelabIds[i]);
+    const b = homelabPos1.get(homelabIds[j]);
+    const dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    assert.ok(dist >= 4.0, `Nodes ${homelabIds[i]} and ${homelabIds[j]} too close (${dist.toFixed(2)})`);
+  }
+}
+
+const homelabExpanded = resolveNodePositions(DEMO_PRESETS.homelab.topology.nodes, DEMO_PRESETS.homelab.topology.edges, 20260401, 1.5);
+assert.ok(
+  computeBoundingRadius(homelabExpanded) > computeBoundingRadius(homelabPos1) * 1.35,
+  'spread=1.5 must expand bounding radius'
+);
+
+// Verify explicit positions are respected verbatim at spread=1.0 and scaled by spread
 const explicit = resolveNodePositions([
   { id: 'n1', pos: [1.5, -2.5, 3.5] },
   { id: 'n2', group: 'a' },
 ]);
 assert.deepEqual(explicit.get('n1'), [1.5, -2.5, 3.5]);
 assert.ok(explicit.get('n2').every(Number.isFinite));
+
+const explicitScaled = resolveNodePositions([{ id: 'n1', pos: [2, -4, 6] }], [], 1, 1.5);
+assert.deepEqual(explicitScaled.get('n1'), [3, -6, 9]);
 
 // 6. Verify all demo event paths reference valid node IDs
 for (const [key, preset] of Object.entries(DEMO_PRESETS)) {

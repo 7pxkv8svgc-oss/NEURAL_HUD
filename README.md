@@ -12,13 +12,14 @@ Feed it any graph of nodes, edges, telemetry states, and event paths to visualiz
 
 - **Domain-agnostic JSON protocol** — Three clean message types (`topology`, `state`, `event`) documented with JSON Schema in [`schema/`](schema/) and [`SCHEMA.md`](SCHEMA.md).
 - **Zero-build & zero-CDN** — Vendored Three.js `0.187.0` lives in `src/vendor/`. Deploy `src/` straight to GitHub Pages or serve it locally with any static HTTP server.
-- **Deterministic layout** — Provide explicit `pos: [x, y, z]` coordinates or omit `pos` to let `src/layout.js` auto-arrange groups into balanced 3D hemispheres around an optional `core: true` node.
+- **Clearance-aware adaptive layout + live Spread control** — Provide explicit `pos: [x, y, z]` coordinates or omit `pos` to let `src/layout.js` auto-arrange groups into well-spaced 3D hemispheres around an optional `core: true` node. Use the header **SPREAD** slider (`0.65x`–`2.40x`) or `?spread=` query parameter to expand dense graphs on the fly.
 - **High-impact WebGL visual engine (`src/connectome.js`)**:
-  - 3-generation fractal dendritic arbors with terminal synaptic bouton clouds & radial outward lightning waves
-  - Multi-strand helically braided axon bundles with 4.5s plasma afterglow & traveling white-hot depolarization wavefronts
-  - Bounded 2,000-particle flying swarm with 10-point white-hot comet tails
-  - TX/RX node firing reactions: swell, spin boost, white-hot core ignition, spinning wireframe energy cage, orthogonal 3-plane 3D shockwave triads, radial discharge sparks, and projected `[TX]`/`[RX]` callout pins
-  - Quad-axis counter-rotating reactor rings on whichever node sets `core: true` (omitted if none)
+  - Visually separated compact dendritic coronas vs. high-contrast helically braided axon bundles with **Nodes of Ranvier** runway rings that ignite sequentially as wavefronts sweep down each tract
+  - Procedural offscreen-canvas volumetric plasma glow sprites on soma cores, comet heads, sparks, and terminal synaptic boutons (true bloom look with zero post-processing overhead)
+  - High-voltage jagged synaptic lightning arcs crackling along tracts during high-intensity bursts, errors (`crimson`), `Replay`, and `Surge`
+  - Bidirectional traffic lane separation so opposing `A → B` and `B → A` streams pass cleanly
+  - **1-hop focus isolation** — Click any node pin or card to dim unrelated nodes/tracts and spotlight its immediate neighborhood (click the background or same node again to clear)
+  - Bounded 2,000-particle flying swarm with 10-point white-hot comet tails, 600 discharge sparks, wireframe energy cages, 3-plane shockwave triads, and quad-axis counter-rotating reactor rings on whichever node sets `core: true`
   - 60 FPS cap + automatic pause on `document.hidden`
 - **Multiple input modes**: Built-in client-side demos (`Homelab LAN`, `Microservices`), `Live SSE`, `Live WebSocket`, and an optional stdlib Python HTTP/SSE relay.
 
@@ -62,6 +63,7 @@ curl -X POST http://127.0.0.1:8080/event \
 
 - `?preset=homelab` — Start on Homelab LAN demo (default)
 - `?preset=microservices` — Start on Microservices demo
+- `?spread=1.35` — Set initial 3D node spacing multiplier (`0.65`–`2.4`)
 - `?sse=http://host:port/events` — Connect directly to an SSE stream
 - `?ws=ws://host:port/ws` — Connect directly to a WebSocket stream
 
@@ -86,6 +88,7 @@ const engine = mountConnectome(document.getElementById('canvas-wrap'), {
 });
 
 engine.applyMessage({ type: 'topology', nodes: [...], edges: [...] });
+engine.setSpread(1.25); // Optional live spatial expansion (0.65 - 2.4)
 engine.applyMessage({ type: 'state', nodes: { ... } });
 engine.applyMessage({ type: 'event', path: ['a', 'b'], kind: 'emerald', latency_ms: 25 });
 ```

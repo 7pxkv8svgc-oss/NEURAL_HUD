@@ -199,6 +199,34 @@ nav.hud-nav button.active {
   width: 200px;
 }
 
+.spread-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  background: var(--bg0);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--ink1);
+}
+
+.spread-control input[type="range"] {
+  width: 72px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+#spread-value {
+  color: var(--ink0);
+  min-width: 32px;
+  text-align: right;
+}
+
 /* 3-Theme Switcher */
 .theme-switcher {
   display: inline-flex;
@@ -319,6 +347,10 @@ nav.hud-nav button.active {
 .soma-pin.status-offline {
   opacity: 0.45;
   border-style: dashed;
+}
+
+.soma-pin.dimmed {
+  opacity: 0.22;
 }
 
 /* Bottom-Left Packet Legend */

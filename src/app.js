@@ -16,6 +16,8 @@ const sourceSelect = document.getElementById('source-select');
 const endpointBar = document.getElementById('endpoint-bar');
 const endpointInput = document.getElementById('endpoint-input');
 const btnConnect = document.getElementById('btn-connect');
+const spreadSlider = document.getElementById('spread-slider');
+const spreadValue = document.getElementById('spread-value');
 const btnSurge = document.getElementById('btn-surge');
 const btnOrbit = document.getElementById('btn-orbit');
 const btnReset = document.getElementById('btn-reset');
@@ -115,7 +117,8 @@ function renderNodesGrid() {
 
   nodesGrid.querySelectorAll('[data-node-card]').forEach((el) => {
     el.addEventListener('click', () => {
-      engine.selectNode(el.getAttribute('data-node-card'));
+      const id = el.getAttribute('data-node-card');
+      engine.selectNode(selectedId === id ? null : id);
     });
   });
 
@@ -243,6 +246,11 @@ endpointInput.addEventListener('keydown', (ev) => {
 
 btnSurge.addEventListener('click', () => engine.triggerSurge());
 
+spreadSlider.addEventListener('input', () => {
+  const actual = engine.setSpread(Number(spreadSlider.value));
+  spreadValue.textContent = `${actual.toFixed(2)}x`;
+});
+
 btnOrbit.addEventListener('click', () => {
   const on = engine.toggleOrbit();
   btnOrbit.classList.toggle('active', on);
@@ -266,8 +274,16 @@ document.querySelectorAll('[data-theme-btn]').forEach((btn) => {
   });
 });
 
-// Boot from query parameters (?sse=..., ?ws=..., ?preset=...)
+// Boot from query parameters (?sse=..., ?ws=..., ?preset=..., ?spread=...)
 const params = new URLSearchParams(window.location.search);
+if (params.get('spread')) {
+  const s = Number(params.get('spread'));
+  if (Number.isFinite(s) && s > 0) {
+    const actual = engine.setSpread(s);
+    spreadSlider.value = String(actual);
+    spreadValue.textContent = `${actual.toFixed(2)}x`;
+  }
+}
 if (params.get('sse')) {
   sourceSelect.value = 'sse';
   startSource('sse', params.get('sse'));

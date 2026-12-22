@@ -1,18 +1,19 @@
 /**
- * 3D Neuronal Connectome Engine (Domain-Agnostic, Zero-CDN)
+ * 3D Neuronal Connectome Engine — Phase 1 (11/10 Overdrive Edition)
  *
- * Pure ES module importing vendored `./vendor/three.module.min.js`.
+ * Pure ES module importing vendored `./vendor/three.module.min.js`
+ * (zero external CDNs, zero WebGL post-processing bloom passes).
+ *
  * Driven entirely by three JSON message types (`topology`, `state`, `event`):
- * - 3-generation fractal dendritic trees + terminal synaptic bouton clouds
- *   with radial outward lightning waves.
- * - Multi-strand helically braided axon bundles with BOTH 4.5s plasma
- *   afterglow AND traveling white-hot depolarization wavefronts.
- * - Bounded 2,000-particle 3D flying swarm with 10-point white-hot comet tails.
- * - Explosive TX/RX firing reactions: swell, spin boost, white-hot core
- *   ignition, spinning wireframe energy cages, orthogonal 3-plane 3D
- *   shockwave triads, radial discharge sparks, and projected `[TX]`/`[RX]` pins.
- * - Quad-axis counter-rotating reactor gyro rings (attached to whichever node
- *   sets `core: true`, or omitted if none) inside a pulsing geodesic shell.
+ * - Clearance-aware adaptive spacing + live `setSpread()` scaling.
+ * - Visually separated compact dendritic coronas vs. high-contrast braided
+ *   axon fiber bundles with directional Nodes of Ranvier runway rings.
+ * - Procedural canvas volumetric glow sprites on somas, comet heads, sparks,
+ *   and terminal synaptic boutons.
+ * - High-voltage jagged synaptic lightning arcs on errors, high-intensity
+ *   bursts, and Surge.
+ * - Bidirectional traffic lane separation + 1-hop focus isolation on select.
+ * - Quad-axis counter-rotating core reactor rings (on `core: true` node).
  * - Smooth 60 FPS cap + automatic pause on `document.hidden`.
  */
 
@@ -20,9 +21,11 @@ import * as THREE from './vendor/three.module.min.js';
 import { mulberry32, resolveNodePositions, computeBoundingRadius } from './layout.js';
 
 const BG_VOID = 0x03050a;
-const IDLE_TISSUE = new THREE.Color(0x162542);
+const IDLE_DENDRITE = new THREE.Color(0x0f1d36);
+const IDLE_AXON = new THREE.Color(0x234678);
 const CORTEX_LATTICE = new THREE.Color(0x13264a);
 const BOUTON_IDLE = new THREE.Color(0x2d4e85);
+const RANVIER_IDLE = new THREE.Color(0x2c6099);
 const WHITE_HOT = new THREE.Color(0xffffff);
 
 export const SIGNAL_PALETTE = {
@@ -37,7 +40,9 @@ const MAX_PULSES = 2000;
 const TAIL_POINTS = 10;
 const MAX_SPARKS = 600;
 const MAX_SHOCKWAVES = 96;
-const TRACT_STEPS = 22;
+const MAX_ARCS = 40;
+const TRACT_STEPS = 24;
+const RANVIER_STOPS = [0.16, 0.33, 0.50, 0.67, 0.84];
 
 function resolveColor(keyOrHex, fallback = SIGNAL_PALETTE.cyan) {
   if (!keyOrHex) return fallback.clone();
@@ -50,6 +55,35 @@ function resolveColor(keyOrHex, fallback = SIGNAL_PALETTE.cyan) {
   }
 }
 
+function makeGlowTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const half = size / 2;
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+  grad.addColorStop(0.18, 'rgba(255,255,255,0.85)');
+  grad.addColorStop(0.42, 'rgba(255,255,255,0.28)');
+  grad.addColorStop(0.75, 'rgba(255,255,255,0.06)');
+  grad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeUnitRingGeo(segments = 24) {
+  const pts = [];
+  for (let i = 0; i <= segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.cos(a), Math.sin(a), 0));
+  }
+  return new THREE.BufferGeometry().setFromPoints(pts);
+}
+
 export function mountConnectome(container, opts = {}) {
   const onNodeSelect = typeof opts.onNodeSelect === 'function' ? opts.onNodeSelect : () => {};
   let width = container.clientWidth || 800;
@@ -57,14 +91,15 @@ export function mountConnectome(container, opts = {}) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(BG_VOID);
-  scene.fog = new THREE.FogExp2(BG_VOID, 0.024);
+  scene.fog = new THREE.FogExp2(BG_VOID, 0.015);
 
-  let defaultCam = { radius: 13.4, theta: 0.16, phi: 1.18 };
-  const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 180);
+  let defaultCam = { radius: 22.0, theta: 0.16, phi: 1.18 };
+  const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 280);
   let camRadius = defaultCam.radius;
   let camTheta = defaultCam.theta;
   let camPhi = defaultCam.phi;
   let autoOrbit = opts.autoOrbit !== false;
+  let currentSpread = Number.isFinite(opts.spread) ? opts.spread : 1.0;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
@@ -72,16 +107,19 @@ export function mountConnectome(container, opts = {}) {
   container.innerHTML = '';
   container.appendChild(renderer.domElement);
 
+  const glowTexture = makeGlowTexture();
+  const ranvierUnitGeo = makeUnitRingGeo(20);
+  const shockUnitGeo = makeUnitRingGeo(40);
+
   // Projected 2D Callout Pin Overlay
   const pinLayer = document.createElement('div');
   pinLayer.className = 'pin-layer';
   container.appendChild(pinLayer);
 
-  // Group holding topology-specific geometry so we can swap topologies cleanly
   let worldGroup = new THREE.Group();
   scene.add(worldGroup);
 
-  // Persistent particle & spark buffers (reused across topology swaps)
+  // Persistent luminous comet-tail swarm & discharge spark buffers
   const totalPulseVerts = MAX_PULSES * TAIL_POINTS;
   const pulsePos = new Float32Array(totalPulseVerts * 3);
   const pulseCol = new Float32Array(totalPulseVerts * 3);
@@ -91,15 +129,17 @@ export function mountConnectome(container, opts = {}) {
   const pulseCloud = new THREE.Points(
     pulseGeo,
     new THREE.PointsMaterial({
-      size: 0.24,
+      size: 0.56,
+      map: glowTexture,
       vertexColors: true,
       transparent: true,
       opacity: 1.0,
+      alphaTest: 0.01,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
   );
-  pulseCloud.renderOrder = 8;
+  pulseCloud.renderOrder = 9;
   scene.add(pulseCloud);
 
   const sparkPos = new Float32Array(MAX_SPARKS * 3);
@@ -110,30 +150,35 @@ export function mountConnectome(container, opts = {}) {
   const sparkCloud = new THREE.Points(
     sparkGeo,
     new THREE.PointsMaterial({
-      size: 0.14,
+      size: 0.34,
+      map: glowTexture,
       vertexColors: true,
       transparent: true,
-      opacity: 0.95,
+      opacity: 0.96,
+      alphaTest: 0.01,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
   );
-  sparkCloud.renderOrder = 7;
+  sparkCloud.renderOrder = 8;
   scene.add(sparkCloud);
 
   // Live topology state
+  let currentTopology = null;
   let rand = mulberry32(20260101);
-  let nodeMap = new Map();       // id -> node config + pos
-  let edgeList = [];             // normalized edges
-  let coreNodeId = null;         // node flagged `core: true`
+  let nodeMap = new Map();
+  let edgeList = [];
+  let coreNodeId = null;
   let coreMetrics = { ring1: 0.2, ring2: 0.5, rate: 0, color: SIGNAL_PALETTE.violet.clone() };
   let pinEls = {};
   let pinBaseLabels = {};
   let somaMeshes = {};
   let arborRanges = {};
   let tractRanges = {};
-  let segParams = [];
-  let colAttr = null;
+  let dendriteParams = [];
+  let axonParams = [];
+  let dendriteColAttr = null;
+  let axonColAttr = null;
   let boutonColAttr = null;
   let cortexLines = null;
   let cortexMat = null;
@@ -143,11 +188,16 @@ export function mountConnectome(container, opts = {}) {
   let gyroRing1 = null;
   let gyroRing2 = null;
   let gyroRate = null;
+
+  // 1-hop focus state
   let selectedNodeId = null;
+  let focusedNodes = null; // Set<string> | null
+  let focusedEdges = null; // Set<object> | null
 
   const activePulses = [];
   const activeSparks = [];
   const shockwaves = [];
+  const lightningArcs = []; // { line, mat, geo, elapsed, duration, color }
   const pendingTimers = new Set();
 
   function scheduleTimeout(fn, delayMs) {
@@ -159,15 +209,15 @@ export function mountConnectome(container, opts = {}) {
   }
 
   function clearPendingTimers() {
-    for (const id of pendingTimers) {
-      window.clearTimeout(id);
-    }
+    for (const id of pendingTimers) window.clearTimeout(id);
     pendingTimers.clear();
   }
 
   function disposeGroup(group) {
     group.traverse((obj) => {
-      if (obj.geometry) obj.geometry.dispose();
+      if (obj.geometry && obj.geometry !== ranvierUnitGeo && obj.geometry !== shockUnitGeo) {
+        obj.geometry.dispose();
+      }
       if (obj.material) {
         if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
         else obj.material.dispose();
@@ -176,12 +226,34 @@ export function mountConnectome(container, opts = {}) {
     scene.remove(group);
   }
 
-  function clearShockwaves() {
+  function clearTransientEffects() {
     while (shockwaves.length > 0) {
       const sw = shockwaves.pop();
       scene.remove(sw.mesh);
-      sw.mesh.geometry.dispose();
       sw.mesh.material.dispose();
+    }
+    while (lightningArcs.length > 0) {
+      const arc = lightningArcs.pop();
+      scene.remove(arc.line);
+      arc.geo.dispose();
+      arc.mat.dispose();
+    }
+  }
+
+  function recomputeFocusSets() {
+    if (!selectedNodeId || !nodeMap.has(selectedNodeId)) {
+      focusedNodes = null;
+      focusedEdges = null;
+      return;
+    }
+    focusedNodes = new Set([selectedNodeId]);
+    focusedEdges = new Set();
+    for (const edge of edgeList) {
+      if (edge.from === selectedNodeId || edge.to === selectedNodeId) {
+        focusedEdges.add(edge);
+        focusedNodes.add(edge.from);
+        focusedNodes.add(edge.to);
+      }
     }
   }
 
@@ -207,11 +279,19 @@ export function mountConnectome(container, opts = {}) {
     return new THREE.LineSegments(geo, mat);
   }
 
-  function setTopology(topo) {
+  function buildTopology(topo, preserveCameraAngle = false) {
     if (!topo || !Array.isArray(topo.nodes) || topo.nodes.length === 0) return;
 
+    // Snapshot existing node states if rebuilding (e.g. live spread slider)
+    const prevStates = new Map();
+    if (preserveCameraAngle) {
+      for (const [id, n] of nodeMap.entries()) {
+        prevStates.set(id, { state: { ...n.state }, meta: { ...n.meta }, baseLabel: pinBaseLabels[id] });
+      }
+    }
+
     clearPendingTimers();
-    clearShockwaves();
+    clearTransientEffects();
     activePulses.length = 0;
     activeSparks.length = 0;
     pulsePos.fill(9999);
@@ -233,7 +313,8 @@ export function mountConnectome(container, opts = {}) {
     somaMeshes = {};
     arborRanges = {};
     tractRanges = {};
-    segParams = [];
+    dendriteParams = [];
+    axonParams = [];
     nodeMap = new Map();
     edgeList = [];
     gyroGroup = null;
@@ -245,21 +326,28 @@ export function mountConnectome(container, opts = {}) {
     const topoSeed = Number.isFinite(topo.seed) ? topo.seed : 20260101;
     rand = mulberry32(topoSeed);
 
-    const posMap = resolveNodePositions(topo.nodes, topo.edges || [], topoSeed);
+    const posMap = resolveNodePositions(topo.nodes, topo.edges || [], topoSeed, currentSpread);
     const boundingR = computeBoundingRadius(posMap);
-    const shellR = Math.max(7.8, boundingR * 1.32);
+    const shellR = Math.max(10.5, boundingR * 1.28);
 
+    // Scale fog gently so wide spread topologies stay razor-sharp
+    scene.fog.density = Math.max(0.006, Math.min(0.022, 0.22 / shellR));
+
+    const prevDefaultRadius = defaultCam.radius;
     defaultCam = {
-      radius: Math.max(12.2, shellR * 1.68),
+      radius: Math.max(17.0, shellR * 1.66),
       theta: 0.16,
       phi: 1.18,
     };
-    camRadius = defaultCam.radius;
-    camTheta = defaultCam.theta;
-    camPhi = defaultCam.phi;
+    if (preserveCameraAngle && prevDefaultRadius > 0) {
+      camRadius = Math.max(5.5, Math.min(85.0, camRadius * (defaultCam.radius / prevDefaultRadius)));
+    } else {
+      camRadius = defaultCam.radius;
+      camTheta = defaultCam.theta;
+      camPhi = defaultCam.phi;
+    }
     updateCamera();
 
-    // Find core node (explicit `core: true`, or null if none)
     const coreDef = topo.nodes.find((n) => n.core === true) || null;
     coreNodeId = coreDef ? coreDef.id : null;
 
@@ -272,6 +360,8 @@ export function mountConnectome(container, opts = {}) {
         : (raw.core ? 1.04 : 0.56);
       const baseColor = resolveColor(raw.color, SIGNAL_PALETTE.cyan);
       const label = String(raw.label || raw.id);
+      const prev = prevStates.get(raw.id);
+
       const node = {
         id: raw.id,
         label,
@@ -280,8 +370,8 @@ export function mountConnectome(container, opts = {}) {
         radius,
         pos,
         color: baseColor,
-        meta: { ...(raw.meta || {}) },
-        state: {
+        meta: prev ? prev.meta : { ...(raw.meta || {}) },
+        state: prev ? prev.state : {
           load: 0,
           mem: 0,
           temp: null,
@@ -295,14 +385,14 @@ export function mountConnectome(container, opts = {}) {
       el.className = 'soma-pin';
       el.dataset.nodeId = node.id;
       if (node.id === selectedNodeId) el.classList.add('selected');
-      el.textContent = label;
+      el.textContent = prev?.baseLabel || label;
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        selectNode(node.id);
+        selectNode(selectedNodeId === node.id ? null : node.id);
       });
       pinLayer.appendChild(el);
       pinEls[node.id] = el;
-      pinBaseLabels[node.id] = label;
+      pinBaseLabels[node.id] = prev?.baseLabel || label;
     }
 
     // 1. Geodesic Cortical Shell + Deep-Space Starfield
@@ -310,25 +400,25 @@ export function mountConnectome(container, opts = {}) {
     cortexMat = new THREE.LineBasicMaterial({
       color: CORTEX_LATTICE,
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.16,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     cortexLines = new THREE.LineSegments(new THREE.WireframeGeometry(cortexGeo), cortexMat);
     worldGroup.add(cortexLines);
 
-    const starCount = 560;
+    const starCount = 620;
     const starPos = new Float32Array(starCount * 3);
     const starCol = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
       const u = rand() * 2 - 1;
       const th = rand() * Math.PI * 2;
-      const rr = shellR * (0.78 + rand() * 1.32);
+      const rr = shellR * (0.85 + rand() * 1.45);
       const s = Math.sqrt(Math.max(0, 1 - u * u));
       starPos[i * 3] = rr * s * Math.cos(th);
-      starPos[i * 3 + 1] = rr * u * 0.72;
+      starPos[i * 3 + 1] = rr * u * 0.74;
       starPos[i * 3 + 2] = rr * s * Math.sin(th);
-      const b = 0.3 + rand() * 0.65;
+      const b = 0.28 + rand() * 0.65;
       starCol[i * 3] = 0.25 * b;
       starCol[i * 3 + 1] = 0.58 * b;
       starCol[i * 3 + 2] = 0.95 * b;
@@ -339,67 +429,70 @@ export function mountConnectome(container, opts = {}) {
     starField = new THREE.Points(
       starGeo,
       new THREE.PointsMaterial({
-        size: 0.075,
+        size: 0.14,
+        map: glowTexture,
         vertexColors: true,
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.58,
+        alphaTest: 0.01,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
     );
     worldGroup.add(starField);
 
-    // 2. Merged LineSegments: 3-Gen Fractal Dendrites + Multi-Strand Helical Axons
-    const segPositions = [];
-    const segColors = [];
+    // 2A. Compact 3-Gen Fractal Dendritic Coronas (separated geometry)
+    const dendPos = [];
+    const dendCol = [];
     const boutonPositions = [];
     const boutonColors = [];
 
     for (const [id, node] of nodeMap.entries()) {
-      const startV = segPositions.length / 3;
+      const startV = dendPos.length / 3;
       const bStart = boutonPositions.length / 3;
       const origin = new THREE.Vector3(...node.pos);
-      const branches = node.core ? 112 : 76;
+      const branches = node.core ? 84 : 54;
 
       for (let b = 0; b < branches; b++) {
         const u = rand() * 2 - 1;
         const th = rand() * Math.PI * 2;
         const rr = Math.sqrt(Math.max(0, 1 - u * u));
         const dir = new THREE.Vector3(rr * Math.cos(th), u, rr * Math.sin(th));
-        const len1 = node.radius * (0.78 + rand() * 0.7);
+        // Compact sculptural reach (~1.45x radius total) so open void surrounds every neuron
+        const len1 = node.radius * (0.58 + rand() * 0.36);
         const mid = origin.clone().addScaledVector(dir, len1);
-        segPositions.push(origin.x, origin.y, origin.z, mid.x, mid.y, mid.z);
-        segColors.push(
-          IDLE_TISSUE.r, IDLE_TISSUE.g, IDLE_TISSUE.b,
-          IDLE_TISSUE.r * 1.2, IDLE_TISSUE.g * 1.2, IDLE_TISSUE.b * 1.2
+        dendPos.push(origin.x, origin.y, origin.z, mid.x, mid.y, mid.z);
+        dendCol.push(
+          IDLE_DENDRITE.r, IDLE_DENDRITE.g, IDLE_DENDRITE.b,
+          IDLE_DENDRITE.r * 1.15, IDLE_DENDRITE.g * 1.15, IDLE_DENDRITE.b * 1.15
         );
-        segParams.push(0.05, 0.38);
+        dendriteParams.push(0.05, 0.42);
 
-        const forks = node.core ? 2 : (rand() > 0.3 ? 2 : 1);
+        const forks = node.core ? 2 : (rand() > 0.35 ? 2 : 1);
         for (let f = 0; f < forks; f++) {
           const fDir = dir
             .clone()
-            .add(new THREE.Vector3((rand() - 0.5) * 0.9, (rand() - 0.5) * 0.9, (rand() - 0.5) * 0.9))
+            .add(new THREE.Vector3((rand() - 0.5) * 0.85, (rand() - 0.5) * 0.85, (rand() - 0.5) * 0.85))
             .normalize();
-          const mid2 = mid.clone().addScaledVector(fDir, node.radius * (0.45 + rand() * 0.48));
-          segPositions.push(mid.x, mid.y, mid.z, mid2.x, mid2.y, mid2.z);
-          segColors.push(
-            IDLE_TISSUE.r, IDLE_TISSUE.g, IDLE_TISSUE.b,
-            IDLE_TISSUE.r * 0.85, IDLE_TISSUE.g * 0.85, IDLE_TISSUE.b * 0.85
+          const mid2 = mid.clone().addScaledVector(fDir, node.radius * (0.28 + rand() * 0.24));
+          dendPos.push(mid.x, mid.y, mid.z, mid2.x, mid2.y, mid2.z);
+          dendCol.push(
+            IDLE_DENDRITE.r, IDLE_DENDRITE.g, IDLE_DENDRITE.b,
+            IDLE_DENDRITE.r * 0.82, IDLE_DENDRITE.g * 0.82, IDLE_DENDRITE.b * 0.82
           );
-          segParams.push(0.38, 0.72);
+          dendriteParams.push(0.42, 0.74);
 
           const tDir = fDir
             .clone()
-            .add(new THREE.Vector3((rand() - 0.5) * 1.15, (rand() - 0.5) * 1.15, (rand() - 0.5) * 1.15))
+            .add(new THREE.Vector3((rand() - 0.5) * 1.0, (rand() - 0.5) * 1.0, (rand() - 0.5) * 1.0))
             .normalize();
-          const tip = mid2.clone().addScaledVector(tDir, node.radius * (0.28 + rand() * 0.35));
-          segPositions.push(mid2.x, mid2.y, mid2.z, tip.x, tip.y, tip.z);
-          segColors.push(
-            IDLE_TISSUE.r * 0.7, IDLE_TISSUE.g * 0.7, IDLE_TISSUE.b * 0.7,
-            IDLE_TISSUE.r * 0.4, IDLE_TISSUE.g * 0.4, IDLE_TISSUE.b * 0.4
+          const tip = mid2.clone().addScaledVector(tDir, node.radius * (0.18 + rand() * 0.20));
+          dendPos.push(mid2.x, mid2.y, mid2.z, tip.x, tip.y, tip.z);
+          dendCol.push(
+            IDLE_DENDRITE.r * 0.7, IDLE_DENDRITE.g * 0.7, IDLE_DENDRITE.b * 0.7,
+            IDLE_DENDRITE.r * 0.4, IDLE_DENDRITE.g * 0.4, IDLE_DENDRITE.b * 0.4
           );
-          segParams.push(0.72, 1.0);
+          dendriteParams.push(0.74, 1.0);
 
           boutonPositions.push(tip.x, tip.y, tip.z);
           boutonColors.push(BOUTON_IDLE.r, BOUTON_IDLE.g, BOUTON_IDLE.b);
@@ -408,13 +501,32 @@ export function mountConnectome(container, opts = {}) {
 
       arborRanges[id] = {
         startVertex: startV,
-        count: segPositions.length / 3 - startV,
+        count: dendPos.length / 3 - startV,
         boutonStart: bStart,
         boutonCount: boutonPositions.length / 3 - bStart,
       };
     }
 
-    // Helically braided axon bundles
+    const dendGeo = new THREE.BufferGeometry();
+    dendGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(dendPos), 3));
+    dendriteColAttr = new THREE.BufferAttribute(new Float32Array(dendCol), 3);
+    dendGeo.setAttribute('color', dendriteColAttr);
+    const dendriteMesh = new THREE.LineSegments(
+      dendGeo,
+      new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    worldGroup.add(dendriteMesh);
+
+    // 2B. High-Contrast Helically Braided Axon Tracts + Nodes of Ranvier
+    const axonPos = [];
+    const axonCol = [];
+
     for (const rawEdge of (topo.edges || [])) {
       if (!rawEdge || !rawEdge.from || !rawEdge.to) continue;
       const nodeA = nodeMap.get(rawEdge.from);
@@ -428,21 +540,28 @@ export function mountConnectome(container, opts = {}) {
       const pA = new THREE.Vector3(...nodeA.pos);
       const pB = new THREE.Vector3(...nodeB.pos);
       const axis = pB.clone().sub(pA);
-      const up = Math.abs(axis.y / Math.max(0.01, axis.length())) > 0.9
+      const edgeLen = Math.max(0.5, axis.length());
+      const up = Math.abs(axis.y / edgeLen) > 0.9
         ? new THREE.Vector3(1, 0, 0)
         : new THREE.Vector3(0, 1, 0);
       const perp1 = new THREE.Vector3().crossVectors(axis, up).normalize();
       const perp2 = new THREE.Vector3().crossVectors(axis, perp1).normalize();
 
-      const startV = segPositions.length / 3;
+      // Clean centerline spline for Nodes of Ranvier & lightning arcs
+      const bow = Math.min(1.15, edgeLen * 0.08);
+      const midC1 = pA.clone().lerp(pB, 0.33).addScaledVector(perp1, bow * 0.35);
+      const midC2 = pA.clone().lerp(pB, 0.67).addScaledVector(perp1, bow * 0.35);
+      const centerCurve = new THREE.CubicBezierCurve3(pA, midC1, midC2, pB);
+
+      const startV = axonPos.length / 3;
       const strands = [];
 
       for (let s = 0; s < strandCount; s++) {
         const phase = (s / strandCount) * Math.PI * 2;
-        const amp = 0.1 + (s % 3) * 0.08;
-        const arch = 0.38 + (s % 4) * 0.16;
-        const c1 = pA.clone().lerp(pB, 0.33).addScaledVector(perp1, Math.cos(phase) * arch).addScaledVector(perp2, Math.sin(phase) * arch);
-        const c2 = pA.clone().lerp(pB, 0.67).addScaledVector(perp1, Math.cos(phase + 1.5) * arch).addScaledVector(perp2, Math.sin(phase + 1.5) * arch);
+        const amp = 0.055 + (s % 3) * 0.032;
+        const arch = 0.18 + (s % 4) * 0.09;
+        const c1 = midC1.clone().addScaledVector(perp1, Math.cos(phase) * arch).addScaledVector(perp2, Math.sin(phase) * arch);
+        const c2 = midC2.clone().addScaledVector(perp1, Math.cos(phase + 1.4) * arch).addScaledVector(perp2, Math.sin(phase + 1.4) * arch);
         const baseCurve = new THREE.CubicBezierCurve3(pA, c1, c2, pB);
         strands.push({ curve: baseCurve, phase, amp, perp1, perp2 });
 
@@ -456,14 +575,35 @@ export function mountConnectome(container, opts = {}) {
             .getPoint(t1)
             .addScaledVector(perp1, Math.cos(twist) * amp * env)
             .addScaledVector(perp2, Math.sin(twist) * amp * env);
-          segPositions.push(prev.x, prev.y, prev.z, pt.x, pt.y, pt.z);
-          segColors.push(
-            IDLE_TISSUE.r, IDLE_TISSUE.g, IDLE_TISSUE.b,
-            IDLE_TISSUE.r, IDLE_TISSUE.g, IDLE_TISSUE.b
+          axonPos.push(prev.x, prev.y, prev.z, pt.x, pt.y, pt.z);
+          axonCol.push(
+            IDLE_AXON.r, IDLE_AXON.g, IDLE_AXON.b,
+            IDLE_AXON.r, IDLE_AXON.g, IDLE_AXON.b
           );
-          segParams.push(t0, t1);
+          axonParams.push(t0, t1);
           prev = pt;
         }
+      }
+
+      // Nodes of Ranvier (myelin runway rings oriented perpendicular to centerline)
+      const ranvierRings = [];
+      for (const stopT of RANVIER_STOPS) {
+        const pt = centerCurve.getPoint(stopT);
+        const tan = centerCurve.getTangent(stopT).normalize();
+        const rMat = new THREE.LineBasicMaterial({
+          color: RANVIER_IDLE.clone(),
+          transparent: true,
+          opacity: 0.24,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const rMesh = new THREE.LineLoop(ranvierUnitGeo, rMat);
+        rMesh.position.copy(pt);
+        rMesh.lookAt(pt.clone().add(tan));
+        rMesh.scale.setScalar(0.18);
+        rMesh.renderOrder = 4;
+        worldGroup.add(rMesh);
+        ranvierRings.push({ t: stopT, mesh: rMesh, mat: rMat });
       }
 
       const info = {
@@ -472,8 +612,12 @@ export function mountConnectome(container, opts = {}) {
         to: rawEdge.to,
         label: rawEdge.label || '',
         startVertex: startV,
-        count: segPositions.length / 3 - startV,
+        count: axonPos.length / 3 - startV,
         strands,
+        centerCurve,
+        perp1,
+        perp2,
+        ranvierRings,
         heat: 0,
         color: baseColor,
         waves: [],
@@ -485,21 +629,22 @@ export function mountConnectome(container, opts = {}) {
       }
     }
 
-    const lineGeo = new THREE.BufferGeometry();
-    lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segPositions), 3));
-    colAttr = new THREE.BufferAttribute(new Float32Array(segColors), 3);
-    lineGeo.setAttribute('color', colAttr);
-    const neuralMesh = new THREE.LineSegments(
-      lineGeo,
+    const axonGeo = new THREE.BufferGeometry();
+    axonGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(axonPos), 3));
+    axonColAttr = new THREE.BufferAttribute(new Float32Array(axonCol), 3);
+    axonGeo.setAttribute('color', axonColAttr);
+    const axonMesh = new THREE.LineSegments(
+      axonGeo,
       new THREE.LineBasicMaterial({
         vertexColors: true,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.96,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
     );
-    worldGroup.add(neuralMesh);
+    axonMesh.renderOrder = 2;
+    worldGroup.add(axonMesh);
 
     const boutonGeo = new THREE.BufferGeometry();
     boutonGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(boutonPositions), 3));
@@ -508,10 +653,12 @@ export function mountConnectome(container, opts = {}) {
     const boutonCloud = new THREE.Points(
       boutonGeo,
       new THREE.PointsMaterial({
-        size: 0.115,
+        size: 0.22,
+        map: glowTexture,
         vertexColors: true,
         transparent: true,
         opacity: 0.92,
+        alphaTest: 0.01,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
@@ -519,7 +666,7 @@ export function mountConnectome(container, opts = {}) {
     boutonCloud.renderOrder = 3;
     worldGroup.add(boutonCloud);
 
-    // 3. Luminous Point-Cloud Somas + Per-Node Spinning Wireframe Energy Cages
+    // 3. Luminous Point-Cloud Somas + Volumetric Plasma Halos + Wireframe Cages
     for (const [id, node] of nodeMap.entries()) {
       const ptsCount = node.core ? 360 : 160;
       const pArr = new Float32Array(ptsCount * 3);
@@ -538,23 +685,42 @@ export function mountConnectome(container, opts = {}) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
       const mat = new THREE.PointsMaterial({
-        color: node.core ? node.color.clone() : node.color.clone().lerp(IDLE_TISSUE, 0.35),
-        size: node.core ? 0.145 : 0.11,
+        color: node.core ? node.color.clone() : node.color.clone().lerp(IDLE_DENDRITE, 0.35),
+        size: node.core ? 0.24 : 0.18,
+        map: glowTexture,
         transparent: true,
         opacity: 0.96,
+        alphaTest: 0.01,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const pts = new THREE.Points(geo, mat);
       pts.position.set(...node.pos);
-      pts.renderOrder = 5;
+      pts.renderOrder = 6;
       worldGroup.add(pts);
 
-      const cageGeo = new THREE.WireframeGeometry(new THREE.OctahedronGeometry(node.radius * 0.92, 1));
-      const cageMat = new THREE.LineBasicMaterial({
-        color: IDLE_TISSUE.clone(),
+      // Procedural volumetric plasma glow sprite
+      const haloMat = new THREE.SpriteMaterial({
+        map: glowTexture,
+        color: node.color.clone(),
         transparent: true,
-        opacity: 0.22,
+        opacity: node.core ? 0.48 : 0.30,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const halo = new THREE.Sprite(haloMat);
+      halo.position.set(...node.pos);
+      const baseHaloScale = node.radius * (node.core ? 3.8 : 3.2);
+      halo.scale.set(baseHaloScale, baseHaloScale, 1);
+      halo.renderOrder = 5;
+      worldGroup.add(halo);
+
+      // Wireframe energy cage
+      const cageGeo = new THREE.WireframeGeometry(new THREE.OctahedronGeometry(node.radius * 0.94, 1));
+      const cageMat = new THREE.LineBasicMaterial({
+        color: IDLE_AXON.clone(),
+        transparent: true,
+        opacity: 0.24,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
@@ -567,6 +733,9 @@ export function mountConnectome(container, opts = {}) {
         pts,
         geo,
         mat,
+        halo,
+        haloMat,
+        baseHaloScale,
         cage,
         cageMat,
         baseArr,
@@ -581,19 +750,77 @@ export function mountConnectome(container, opts = {}) {
     // 4. Quad-Axis Counter-Rotating Core Reactor Rings (if any node has `core: true`)
     if (coreNodeId && nodeMap.has(coreNodeId)) {
       const cNode = nodeMap.get(coreNodeId);
-      const rScale = Math.max(0.8, cNode.radius / 1.04);
+      const rScale = Math.max(0.85, cNode.radius / 1.04);
       gyroGroup = new THREE.Group();
       gyroGroup.position.set(...cNode.pos);
-      gyroPlasma = makeGyroRing(1.32 * rScale, 48, 0xffffff);
-      gyroRing1 = makeGyroRing(1.62 * rScale, 64, 0x00f0ff);
-      gyroRing2 = makeGyroRing(1.94 * rScale, 48, 0x00ff9d);
-      gyroRate = makeGyroRing(2.28 * rScale, 40, 0xc85cff);
+      gyroPlasma = makeGyroRing(1.36 * rScale, 48, 0xffffff);
+      gyroRing1 = makeGyroRing(1.68 * rScale, 64, 0x00f0ff);
+      gyroRing2 = makeGyroRing(2.02 * rScale, 48, 0x00ff9d);
+      gyroRate = makeGyroRing(2.38 * rScale, 40, 0xc85cff);
       gyroPlasma.rotation.x = Math.PI * 0.45;
       gyroRing2.rotation.x = Math.PI * 0.30;
       gyroRate.rotation.z = Math.PI * 0.28;
       gyroGroup.add(gyroPlasma, gyroRing1, gyroRing2, gyroRate);
       worldGroup.add(gyroGroup);
     }
+
+    recomputeFocusSets();
+  }
+
+  function setTopology(topo) {
+    currentTopology = topo;
+    buildTopology(topo, false);
+  }
+
+  function setSpread(val) {
+    const next = Math.max(0.65, Math.min(2.4, Number(val) || 1.0));
+    if (Math.abs(next - currentSpread) < 0.005) return currentSpread;
+    currentSpread = next;
+    if (currentTopology) {
+      buildTopology(currentTopology, true);
+    }
+    return currentSpread;
+  }
+
+  function spawnLightningArc(tr, color, reverse = false) {
+    if (!tr || !tr.centerCurve) return;
+    if (lightningArcs.length >= MAX_ARCS) {
+      const old = lightningArcs.shift();
+      scene.remove(old.line);
+      old.geo.dispose();
+      old.mat.dispose();
+    }
+    const segs = 16;
+    const pts = [];
+    for (let i = 0; i <= segs; i++) {
+      const frac = i / segs;
+      const t = reverse ? 1.0 - frac : frac;
+      const base = tr.centerCurve.getPoint(t);
+      const env = Math.sin(frac * Math.PI);
+      const j1 = (rand() - 0.5) * 0.72 * env;
+      const j2 = (rand() - 0.5) * 0.72 * env;
+      base.addScaledVector(tr.perp1, j1).addScaledVector(tr.perp2, j2);
+      pts.push(base);
+    }
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const mat = new THREE.LineBasicMaterial({
+      color: WHITE_HOT.clone().lerp(color, 0.35),
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const line = new THREE.Line(geo, mat);
+    line.renderOrder = 7;
+    scene.add(line);
+    lightningArcs.push({
+      line,
+      geo,
+      mat,
+      elapsed: 0,
+      duration: 0.24 + rand() * 0.16,
+      color: color.clone(),
+    });
   }
 
   function spawnDischargeSparks(nodeId, color, count = 20) {
@@ -603,7 +830,7 @@ export function mountConnectome(container, opts = {}) {
       const u = rand() * 2 - 1;
       const th = rand() * Math.PI * 2;
       const s = Math.sqrt(Math.max(0, 1 - u * u));
-      const spd = 1.6 + rand() * 2.8;
+      const spd = 1.8 + rand() * 3.2;
       activeSparks.push({
         x: node.pos[0],
         y: node.pos[1],
@@ -631,16 +858,8 @@ export function mountConnectome(container, opts = {}) {
       if (shockwaves.length >= MAX_SHOCKWAVES) {
         const old = shockwaves.shift();
         scene.remove(old.mesh);
-        old.mesh.geometry.dispose();
         old.mesh.material.dispose();
       }
-      const segs = 40;
-      const pts = [];
-      for (let i = 0; i <= segs; i++) {
-        const a = (i / segs) * Math.PI * 2;
-        pts.push(new THREE.Vector3(Math.cos(a), Math.sin(a), 0));
-      }
-      const geo = new THREE.BufferGeometry().setFromPoints(pts);
       const mat = new THREE.LineBasicMaterial({
         color: pIdx === 0 ? WHITE_HOT.clone().lerp(color, 0.45) : color.clone(),
         transparent: true,
@@ -648,7 +867,7 @@ export function mountConnectome(container, opts = {}) {
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
-      const ring = new THREE.LineLoop(geo, mat);
+      const ring = new THREE.LineLoop(shockUnitGeo, mat);
       ring.position.set(...node.pos);
       ring.rotation.set(...planes[pIdx]);
       scene.add(ring);
@@ -663,12 +882,12 @@ export function mountConnectome(container, opts = {}) {
     }
   }
 
-  function evalStrandPoint(strand, t) {
+  function evalStrandPoint(strand, t, laneOffset = 0) {
     const env = Math.sin(t * Math.PI);
     const twist = strand.phase + t * Math.PI * 3.5;
     return strand.curve
       .getPoint(t)
-      .addScaledVector(strand.perp1, Math.cos(twist) * strand.amp * env)
+      .addScaledVector(strand.perp1, (Math.cos(twist) * strand.amp + laneOffset) * env)
       .addScaledVector(strand.perp2, Math.sin(twist) * strand.amp * env);
   }
 
@@ -676,12 +895,12 @@ export function mountConnectome(container, opts = {}) {
     const pA = new THREE.Vector3(...aNode.pos);
     const pB = new THREE.Vector3(...bNode.pos);
     const mid = pA.clone().lerp(pB, 0.5);
-    mid.y += 0.7;
+    mid.y += 1.2;
     const curve = new THREE.QuadraticBezierCurve3(pA, mid, pB);
     return {
       curve,
       phase: 0,
-      amp: 0.14,
+      amp: 0.12,
       perp1: new THREE.Vector3(0, 1, 0),
       perp2: new THREE.Vector3(0, 0, 1),
     };
@@ -708,6 +927,12 @@ export function mountConnectome(container, opts = {}) {
       tr.color.copy(col);
       tr.waves.push({ t: 0, speed: speedBase * 1.15, reverse, color: col.clone() });
       if (tr.waves.length > 8) tr.waves.shift();
+
+      // High-voltage synaptic lightning arc on high-intensity, crimson/error, or surge bursts
+      const isCrimson = col.r > 0.85 && col.g < 0.25;
+      if (burstOpts.forceArc || intensity >= 1.15 || isCrimson) {
+        spawnLightningArc(tr, col, reverse);
+      }
     } else {
       strands = [makeFallbackStrand(aNode, bNode)];
     }
@@ -723,6 +948,9 @@ export function mountConnectome(container, opts = {}) {
       spawnDischargeSparks(a, col, Math.round((burstOpts.sparkCount || 18) * intensity));
     }
 
+    // Bidirectional lane offset so A->B and B->A streams pass cleanly
+    const laneOffset = reverse ? -0.16 : 0.16;
+
     for (let k = 0; k < count; k++) {
       const strand = strands[k % strands.length];
       activePulses.push({
@@ -730,6 +958,7 @@ export function mountConnectome(container, opts = {}) {
         toId: b,
         strand,
         reverse,
+        laneOffset,
         t: -(k * 0.028),
         speed: speedBase * (0.86 + rand() * 0.34),
         color: col,
@@ -810,6 +1039,7 @@ export function mountConnectome(container, opts = {}) {
           latencyMs: latencyMs * (optsOverride.latencyScale || 1),
           intensity,
           sparkCount: 22,
+          forceArc: Boolean(optsOverride.forceArc),
         });
       }, i * hopDelayMs);
     }
@@ -828,24 +1058,27 @@ export function mountConnectome(container, opts = {}) {
       scheduleTimeout(() => {
         spawnPulseBurst(edge.from, edge.to, SIGNAL_PALETTE[keys[idx % keys.length]], {
           count: 34,
-          latencyMs: 30,
-          intensity: 1.25,
-          sparkCount: 24,
+          latencyMs: 28,
+          intensity: 1.4,
+          sparkCount: 26,
+          forceArc: true,
         });
       }, idx * 55);
     });
   }
 
   function selectNode(id) {
-    selectedNodeId = id || null;
+    selectedNodeId = id && nodeMap.has(id) ? id : null;
+    recomputeFocusSets();
     for (const [nid, el] of Object.entries(pinEls)) {
       el.classList.toggle('selected', nid === selectedNodeId);
     }
     onNodeSelect(selectedNodeId, selectedNodeId ? nodeMap.get(selectedNodeId) || null : null);
   }
 
-  // Camera controls
+  // Camera controls + click-background-to-clear-focus
   let isDragging = false;
+  let dragDistance = 0;
   let lastX = 0;
   let lastY = 0;
 
@@ -859,21 +1092,30 @@ export function mountConnectome(container, opts = {}) {
 
   const onPointerDown = (e) => {
     isDragging = true;
+    dragDistance = 0;
     lastX = e.clientX;
     lastY = e.clientY;
   };
   const onPointerMove = (e) => {
     if (!isDragging) return;
-    camTheta -= (e.clientX - lastX) * 0.007;
-    camPhi = Math.max(0.25, Math.min(Math.PI - 0.25, camPhi - (e.clientY - lastY) * 0.007));
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    dragDistance += Math.hypot(dx, dy);
+    camTheta -= dx * 0.007;
+    camPhi = Math.max(0.25, Math.min(Math.PI - 0.25, camPhi - dy * 0.007));
     lastX = e.clientX;
     lastY = e.clientY;
     updateCamera();
   };
-  const onPointerUp = () => { isDragging = false; };
+  const onPointerUp = () => {
+    if (isDragging && dragDistance < 5 && selectedNodeId) {
+      selectNode(null);
+    }
+    isDragging = false;
+  };
   const onWheel = (e) => {
     e.preventDefault();
-    camRadius = Math.max(4.8, Math.min(36.0, camRadius + e.deltaY * 0.01));
+    camRadius = Math.max(5.5, Math.min(85.0, camRadius + e.deltaY * 0.016));
     updateCamera();
   };
   const onResize = () => {
@@ -910,13 +1152,13 @@ export function mountConnectome(container, opts = {}) {
     elapsedTotal += dt;
 
     if (autoOrbit && !isDragging) {
-      camTheta += dt * (0.11 + Math.min(0.38, coreMetrics.rate * 0.005));
+      camTheta += dt * (0.10 + Math.min(0.32, coreMetrics.rate * 0.004));
       updateCamera();
     }
 
     // Continuous core stream pulses when core.rate > 0.5
     if (coreNodeId && coreMetrics.rate > 0.5) {
-      const rate = Math.min(28, Math.max(3, coreMetrics.rate * 0.55));
+      const rate = Math.min(26, Math.max(3, coreMetrics.rate * 0.5));
       rateAccum += dt * rate;
       const coreOutgoing = edgeList.filter((e) => e.from === coreNodeId || e.to === coreNodeId);
       while (rateAccum >= 1) {
@@ -933,7 +1175,6 @@ export function mountConnectome(container, opts = {}) {
         }
       }
     } else if (edgeList.length > 0) {
-      // Subtle ambient firing so an idle graph stays alive
       ambientAccum += dt;
       if (ambientAccum >= 1.35) {
         ambientAccum = 0;
@@ -946,17 +1187,16 @@ export function mountConnectome(container, opts = {}) {
       }
     }
 
-    // Total firing heat drives shell & gyro reactor speed
     let clusterHeat = 0;
     for (const sm of Object.values(somaMeshes)) {
       clusterHeat += Math.max(sm.rxFlash, sm.txFlash);
     }
     if (cortexLines && cortexMat) {
-      cortexLines.rotation.y += dt * (0.03 + clusterHeat * 0.025);
-      cortexMat.opacity = Math.min(0.42, 0.14 + clusterHeat * 0.06);
+      cortexLines.rotation.y += dt * (0.025 + clusterHeat * 0.02);
+      cortexMat.opacity = Math.min(0.36, 0.13 + clusterHeat * 0.05);
     }
     if (starField) {
-      starField.rotation.y -= dt * 0.016;
+      starField.rotation.y -= dt * 0.014;
     }
 
     if (gyroGroup && gyroPlasma && gyroRing1 && gyroRing2 && gyroRate) {
@@ -968,9 +1208,9 @@ export function mountConnectome(container, opts = {}) {
       gyroRate.rotation.y += dt * (0.30 + Math.min(3.2, coreMetrics.rate * 0.06));
     }
 
-    // Update braided axon tracts (4.5s plasma afterglow + white-hot wavefronts)
-    if (colAttr && boutonColAttr) {
-      const colArr = colAttr.array;
+    // Update braided axon tracts + Nodes of Ranvier runway rings
+    if (axonColAttr) {
+      const aArr = axonColAttr.array;
       const edgeDecay = Math.exp(-dt / 4.5);
       for (const tr of edgeList) {
         tr.heat = tr.heat > 0.005 ? tr.heat * edgeDecay : 0;
@@ -980,10 +1220,11 @@ export function mountConnectome(container, opts = {}) {
           if (tr.waves[wi].t > 1.35) tr.waves.splice(wi, 1);
         }
 
+        const focusDim = focusedEdges ? (focusedEdges.has(tr) ? 1.0 : 0.16) : 1.0;
         const h = tr.heat;
-        const baseR = IDLE_TISSUE.r + (tr.color.r - IDLE_TISSUE.r) * h * 0.95;
-        const baseG = IDLE_TISSUE.g + (tr.color.g - IDLE_TISSUE.g) * h * 0.95;
-        const baseB = IDLE_TISSUE.b + (tr.color.b - IDLE_TISSUE.b) * h * 0.95;
+        const baseR = (IDLE_AXON.r + (tr.color.r - IDLE_AXON.r) * h * 0.95) * focusDim;
+        const baseG = (IDLE_AXON.g + (tr.color.g - IDLE_AXON.g) * h * 0.95) * focusDim;
+        const baseB = (IDLE_AXON.b + (tr.color.b - IDLE_AXON.b) * h * 0.95) * focusDim;
 
         const hasWaves = tr.waves.length > 0;
         for (let v = tr.startVertex; v < tr.startVertex + tr.count; v++) {
@@ -991,7 +1232,7 @@ export function mountConnectome(container, opts = {}) {
           let g = baseG;
           let b = baseB;
           if (hasWaves) {
-            const vp = segParams[v];
+            const vp = axonParams[v];
             let peak = 0;
             for (let wi = 0; wi < tr.waves.length; wi++) {
               const w = tr.waves[wi];
@@ -1003,24 +1244,53 @@ export function mountConnectome(container, opts = {}) {
               }
             }
             if (peak > 0) {
-              const wBoost = peak * peak;
+              const wBoost = peak * peak * focusDim;
               r = Math.min(1.0, r + (1.0 - r) * wBoost);
               g = Math.min(1.0, g + (1.0 - g) * wBoost);
               b = Math.min(1.0, b + (1.0 - b) * wBoost);
             }
           }
-          colArr[v * 3] = r;
-          colArr[v * 3 + 1] = g;
-          colArr[v * 3 + 2] = b;
+          aArr[v * 3] = r;
+          aArr[v * 3 + 1] = g;
+          aArr[v * 3 + 2] = b;
+        }
+
+        // Ignite Nodes of Ranvier sequentially as waves sweep across each ring stop
+        for (const ring of tr.ranvierRings) {
+          let ringPeak = 0;
+          if (hasWaves) {
+            for (let wi = 0; wi < tr.waves.length; wi++) {
+              const w = tr.waves[wi];
+              const wt = w.reverse ? 1.0 - w.t : w.t;
+              const d = Math.abs(ring.t - wt);
+              if (d < 0.14) {
+                const inten = 1.0 - d / 0.14;
+                if (inten > ringPeak) ringPeak = inten;
+              }
+            }
+          }
+          const glow = Math.max(h * 0.55, ringPeak);
+          ring.mat.color.copy(RANVIER_IDLE).lerp(tr.color, glow);
+          if (ringPeak > 0.35) {
+            ring.mat.color.lerp(WHITE_HOT, (ringPeak - 0.35) * 1.4);
+          }
+          ring.mat.opacity = (0.20 + glow * 0.78) * focusDim;
+          ring.mesh.scale.setScalar(0.18 + ringPeak * 0.24 + h * 0.06);
         }
       }
+      axonColAttr.needsUpdate = true;
+    }
 
-      // Update somas, cages, radial dendritic lightning waves & boutons
+    // Update somas, volumetric halos, cages, compact dendritic coronas & boutons
+    if (dendriteColAttr && boutonColAttr) {
+      const dArr = dendriteColAttr.array;
       const bColArr = boutonColAttr.array;
+
       for (const [id, sm] of Object.entries(somaMeshes)) {
         const node = nodeMap.get(id);
         if (!node) continue;
         const st = node.state;
+        const focusDim = focusedNodes ? (focusedNodes.has(id) ? 1.0 : 0.20) : 1.0;
 
         sm.rxFlash = Math.max(0, sm.rxFlash - dt / 0.85);
         sm.txFlash = Math.max(0, sm.txFlash - dt / 0.75);
@@ -1055,51 +1325,59 @@ export function mountConnectome(container, opts = {}) {
 
         const stageCol =
           st.status === 'offline'
-            ? IDLE_TISSUE
+            ? IDLE_DENDRITE
             : (st.status === 'err' || st.mem >= 0.92 || (st.temp != null && st.temp >= 80))
             ? SIGNAL_PALETTE.crimson
             : (st.status === 'warn' || st.mem >= 0.85 || (st.temp != null && st.temp >= 75))
             ? SIGNAL_PALETTE.amber
             : sm.flashColor;
 
-        tmpCol.copy(IDLE_TISSUE).lerp(stageCol, Math.min(1, st.status === 'offline' ? 0.15 : (0.45 + flare * 0.55)));
+        tmpCol.copy(IDLE_DENDRITE).lerp(stageCol, Math.min(1, st.status === 'offline' ? 0.15 : (0.45 + flare * 0.55)));
         if (fireLevel > 0.35 && st.status !== 'offline') {
           tmpCol.lerp(WHITE_HOT, (fireLevel - 0.35) * 1.15);
         }
-        sm.mat.color.copy(tmpCol);
-        sm.mat.size = (node.core ? 0.145 : 0.11) * (1.0 + fireLevel * 0.55);
+        sm.mat.color.copy(tmpCol).multiplyScalar(focusDim);
+        sm.mat.size = (node.core ? 0.24 : 0.18) * (1.0 + fireLevel * 0.55);
 
-        sm.cageMat.color.copy(IDLE_TISSUE).lerp(stageCol, Math.min(1, 0.25 + fireLevel * 0.75));
+        // Volumetric plasma halo bloom
+        sm.haloMat.color.copy(stageCol);
+        if (fireLevel > 0.45) sm.haloMat.color.lerp(WHITE_HOT, (fireLevel - 0.45) * 0.9);
+        sm.haloMat.opacity = Math.min(0.95, ((node.core ? 0.42 : 0.26) + flare * 0.58) * focusDim);
+        const haloSc = sm.baseHaloScale * (1.0 + wave * 0.08 + fireLevel * 0.72);
+        sm.halo.scale.set(haloSc, haloSc, 1);
+
+        sm.cageMat.color.copy(IDLE_AXON).lerp(stageCol, Math.min(1, 0.25 + fireLevel * 0.75));
         if (fireLevel > 0.5) sm.cageMat.color.lerp(WHITE_HOT, (fireLevel - 0.5) * 0.8);
-        sm.cageMat.opacity = Math.min(0.95, (st.status === 'offline' ? 0.08 : 0.18) + fireLevel * 0.78);
+        sm.cageMat.opacity = Math.min(0.95, ((st.status === 'offline' ? 0.08 : 0.20) + fireLevel * 0.76) * focusDim);
 
         const ar = arborRanges[id];
         if (ar) {
           const dw = sm.dendriteWave;
           for (let v = ar.startVertex; v < ar.startVertex + ar.count; v++) {
-            const vp = segParams[v];
+            const vp = dendriteParams[v];
             const radialHit = dw < 1.5 ? Math.max(0, 1.0 - Math.abs(vp - dw) / 0.28) : 0;
-            const mix = Math.min(1, flare * 0.7 + radialHit * 0.95 + wave * 0.1);
-            let r = IDLE_TISSUE.r + (stageCol.r - IDLE_TISSUE.r) * mix;
-            let g = IDLE_TISSUE.g + (stageCol.g - IDLE_TISSUE.g) * mix;
-            let b = IDLE_TISSUE.b + (stageCol.b - IDLE_TISSUE.b) * mix;
+            const mix = Math.min(1, flare * 0.65 + radialHit * 0.95 + wave * 0.08);
+            let r = IDLE_DENDRITE.r + (stageCol.r - IDLE_DENDRITE.r) * mix;
+            let g = IDLE_DENDRITE.g + (stageCol.g - IDLE_DENDRITE.g) * mix;
+            let b = IDLE_DENDRITE.b + (stageCol.b - IDLE_DENDRITE.b) * mix;
             if (radialHit > 0.45) {
               const wh = (radialHit - 0.45) * 1.5;
               r = Math.min(1, r + (1 - r) * wh);
               g = Math.min(1, g + (1 - g) * wh);
               b = Math.min(1, b + (1 - b) * wh);
             }
-            colArr[v * 3] = r;
-            colArr[v * 3 + 1] = g;
-            colArr[v * 3 + 2] = b;
+            dArr[v * 3] = r * focusDim;
+            dArr[v * 3 + 1] = g * focusDim;
+            dArr[v * 3 + 2] = b * focusDim;
           }
 
           const tipHit = dw < 1.5 ? Math.max(0, 1.0 - Math.abs(1.0 - dw) / 0.32) : 0;
-          const bMix = Math.min(1, flare * 0.85 + tipHit + wave * 0.15);
+          const bMix = Math.min(1, flare * 0.82 + tipHit + wave * 0.12);
           tmpCol.copy(BOUTON_IDLE).lerp(stageCol, bMix);
           if (tipHit > 0.35 || fireLevel > 0.55) {
             tmpCol.lerp(WHITE_HOT, Math.max(tipHit, fireLevel) * 0.85);
           }
+          tmpCol.multiplyScalar(focusDim);
           for (let bi = ar.boutonStart; bi < ar.boutonStart + ar.boutonCount; bi++) {
             bColArr[bi * 3] = tmpCol.r;
             bColArr[bi * 3 + 1] = tmpCol.g;
@@ -1111,7 +1389,7 @@ export function mountConnectome(container, opts = {}) {
         const pin = pinEls[id];
         if (pin) {
           projVec.set(...node.pos);
-          projVec.y += node.radius * swell + 0.38;
+          projVec.y += node.radius * swell + 0.48;
           projVec.project(camera);
           if (projVec.z > 1) {
             pin.style.display = 'none';
@@ -1121,6 +1399,7 @@ export function mountConnectome(container, opts = {}) {
             pin.style.top = `${((-projVec.y * 0.5 + 0.5) * height).toFixed(1)}px`;
             const isFiring = fireLevel > 0.25;
             pin.classList.toggle('firing', isFiring);
+            pin.classList.toggle('dimmed', Boolean(focusedNodes && !focusedNodes.has(id)));
             pin.classList.toggle('status-warn', st.status === 'warn');
             pin.classList.toggle('status-err', st.status === 'err');
             pin.classList.toggle('status-offline', st.status === 'offline');
@@ -1135,11 +1414,11 @@ export function mountConnectome(container, opts = {}) {
           }
         }
       }
-      colAttr.needsUpdate = true;
+      dendriteColAttr.needsUpdate = true;
       boutonColAttr.needsUpdate = true;
     }
 
-    // Advance flying comet-tail swarm
+    // Advance luminous comet-tail swarm
     pulsePos.fill(9999);
     pulseCol.fill(0);
     let writeIdx = 0;
@@ -1155,9 +1434,9 @@ export function mountConnectome(container, opts = {}) {
             dst.dendriteWave = 0.0;
             dst.flashColor.copy(p.color);
           }
-          if (rand() < 0.18) {
+          if (rand() < 0.22) {
             spawnShockwaveTriad(p.toId, 'rx', p.color);
-            spawnDischargeSparks(p.toId, p.color, 12);
+            spawnDischargeSparks(p.toId, p.color, 14);
           }
         }
         activePulses.splice(i, 1);
@@ -1167,7 +1446,7 @@ export function mountConnectome(container, opts = {}) {
       for (let s = 0; s < TAIL_POINTS; s++) {
         const rawT = Math.max(0, p.t - s * 0.017);
         const evalT = p.reverse ? 1.0 - rawT : rawT;
-        const pt = evalStrandPoint(p.strand, evalT);
+        const pt = evalStrandPoint(p.strand, evalT, p.laneOffset || 0);
         const fade = Math.pow(1.0 - s / TAIL_POINTS, 1.35);
         const idx = writeIdx * 3;
         pulsePos[idx] = pt.x;
@@ -1217,6 +1496,22 @@ export function mountConnectome(container, opts = {}) {
     sparkGeo.attributes.position.needsUpdate = true;
     sparkGeo.attributes.color.needsUpdate = true;
 
+    // Advance high-voltage synaptic lightning arcs
+    for (let i = lightningArcs.length - 1; i >= 0; i--) {
+      const arc = lightningArcs[i];
+      arc.elapsed += dt;
+      if (arc.elapsed >= arc.duration) {
+        scene.remove(arc.line);
+        arc.geo.dispose();
+        arc.mat.dispose();
+        lightningArcs.splice(i, 1);
+        continue;
+      }
+      const prog = arc.elapsed / arc.duration;
+      const flicker = 0.55 + 0.45 * Math.sin(elapsedTotal * 95 + i * 7);
+      arc.mat.opacity = (1.0 - prog) * flicker;
+    }
+
     // Advance 3-plane 3D shockwave triads
     for (let i = shockwaves.length - 1; i >= 0; i--) {
       const sw = shockwaves[i];
@@ -1228,15 +1523,14 @@ export function mountConnectome(container, opts = {}) {
       sw.mesh.visible = true;
       if (sw.elapsed >= sw.duration) {
         scene.remove(sw.mesh);
-        sw.mesh.geometry.dispose();
         sw.mesh.material.dispose();
         shockwaves.splice(i, 1);
         continue;
       }
       const prog = sw.elapsed / sw.duration;
       const sc = sw.type === 'tx'
-        ? sw.baseR * (1.0 + prog * 2.5)
-        : sw.baseR * (2.8 - prog * 1.8);
+        ? sw.baseR * (1.0 + prog * 2.7)
+        : sw.baseR * (2.9 - prog * 1.9);
       sw.mesh.scale.set(sc, sc, sc);
       sw.mesh.rotation.z += dt * 1.4;
       sw.mesh.material.opacity = sw.type === 'tx' ? (1 - prog) * 0.92 : 0.25 + prog * 0.72;
@@ -1248,11 +1542,13 @@ export function mountConnectome(container, opts = {}) {
 
   return {
     setTopology,
+    setSpread,
+    getSpread: () => currentSpread,
     applyState,
     emitEvent,
     applyMessage,
     replayEvent(ev) {
-      emitEvent(ev, { burstCount: 36, hopDelayMs: 220, latencyScale: 1.4 });
+      emitEvent(ev, { burstCount: 36, hopDelayMs: 220, latencyScale: 1.4, forceArc: true });
     },
     triggerSurge,
     selectNode,
@@ -1276,8 +1572,11 @@ export function mountConnectome(container, opts = {}) {
       disposed = true;
       window.cancelAnimationFrame(rafId);
       clearPendingTimers();
-      clearShockwaves();
+      clearTransientEffects();
       disposeGroup(worldGroup);
+      glowTexture.dispose();
+      ranvierUnitGeo.dispose();
+      shockUnitGeo.dispose();
       pulseGeo.dispose();
       pulseCloud.material.dispose();
       sparkGeo.dispose();

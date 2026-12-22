@@ -12,7 +12,7 @@ All semantic colors accept either a named palette key (`cyan`, `amber`, `crimson
 
 ## 1. `topology`
 
-Defines the nodes and axon bundles to render. You may provide explicit `pos: [x, y, z]` coordinates on any node, or omit `pos` to let `src/layout.js` compute a deterministic layered hemisphere layout grouped by `group` (with any `core: true` node placed at `[0, 0, 0]`).
+Defines the nodes and axon bundles to render. You may provide explicit `pos: [x, y, z]` coordinates on any node, or omit `pos` to let `src/layout.js` compute a deterministic, clearance-aware 3D hemisphere layout grouped by `group` (with any `core: true` node placed at `[0, 0, 0]`). Both explicit and auto-computed positions scale uniformly with the viewer's live **SPREAD** multiplier (`engine.setSpread(val)`).
 
 ```json
 {
