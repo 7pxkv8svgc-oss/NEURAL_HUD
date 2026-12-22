@@ -4,7 +4,7 @@
  * and pluggable transports (demo presets, SSE, WebSocket).
  */
 
-import { mountConnectome } from './connectome.js';
+import { mountConnectome } from './connectome.js?v=2';
 import { createDemoAdapter, createSSEAdapter, createWebSocketAdapter } from './transport.js';
 
 const MAX_TAPE_ROWS = 40;

@@ -89,28 +89,7 @@ export function mountConnectome(container, opts = {}) {
   let worldGroup = new THREE.Group();
   scene.add(worldGroup);
 
-  // Persistent particle & spark buffers (reused across topology swaps)
-  const totalPulseVerts = MAX_PULSES * TAIL_POINTS;
-  const pulsePos = new Float32Array(totalPulseVerts * 3);
-  const pulseCol = new Float32Array(totalPulseVerts * 3);
-  const pulseGeo = new THREE.BufferGeometry();
-  pulseGeo.setAttribute('position', new THREE.BufferAttribute(pulsePos, 3));
-  pulseGeo.setAttribute('color', new THREE.BufferAttribute(pulseCol, 3));
-  const pulseCloud = new THREE.Points(
-    pulseGeo,
-    new THREE.PointsMaterial({
-      size: 0.24,
-      vertexColors: true,
-      transparent: true,
-      opacity: 1.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
-  pulseCloud.renderOrder = 8;
-  pulseCloud.visible = false;
-  scene.add(pulseCloud);
-
+  // Persistent discharge spark buffer (reused across topology swaps)
   const sparkPos = new Float32Array(MAX_SPARKS * 3);
   const sparkCol = new Float32Array(MAX_SPARKS * 3);
   const sparkGeo = new THREE.BufferGeometry();
@@ -128,7 +107,6 @@ export function mountConnectome(container, opts = {}) {
     })
   );
   sparkCloud.renderOrder = 7;
-  sparkCloud.frustumCulled = false;
   scene.add(sparkCloud);
 
   // Live topology state
@@ -229,12 +207,8 @@ export function mountConnectome(container, opts = {}) {
     clearShockwaves();
     activePulses.length = 0;
     activeSparks.length = 0;
-    pulsePos.fill(9999);
-    pulseCol.fill(0);
     sparkPos.fill(9999);
     sparkCol.fill(0);
-    pulseGeo.attributes.position.needsUpdate = true;
-    pulseGeo.attributes.color.needsUpdate = true;
     sparkGeo.attributes.position.needsUpdate = true;
     sparkGeo.attributes.color.needsUpdate = true;
 
@@ -1372,8 +1346,6 @@ export function mountConnectome(container, opts = {}) {
       clearPendingTimers();
       clearShockwaves();
       disposeGroup(worldGroup);
-      pulseGeo.dispose();
-      pulseCloud.material.dispose();
       sparkGeo.dispose();
       sparkCloud.material.dispose();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
