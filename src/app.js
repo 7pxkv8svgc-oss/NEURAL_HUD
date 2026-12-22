@@ -17,6 +17,7 @@ const endpointBar = document.getElementById('endpoint-bar');
 const endpointInput = document.getElementById('endpoint-input');
 const btnConnect = document.getElementById('btn-connect');
 const btnStream = document.getElementById('btn-stream');
+const flowControl = document.querySelector('.flow-control');
 const streamSlider = document.getElementById('stream-slider');
 const streamValue = document.getElementById('stream-value');
 const btnSurge = document.getElementById('btn-surge');
@@ -247,6 +248,7 @@ endpointInput.addEventListener('keydown', (ev) => {
 btnStream.addEventListener('click', () => {
   const on = engine.toggleStream();
   btnStream.classList.toggle('active', on);
+  if (flowControl) flowControl.classList.toggle('disabled', !on);
 });
 
 streamSlider.addEventListener('input', () => {
@@ -284,6 +286,7 @@ const params = new URLSearchParams(window.location.search);
 if (params.get('stream') === '0' || params.get('stream') === 'false') {
   engine.setStreamEnabled(false);
   btnStream.classList.remove('active');
+  if (flowControl) flowControl.classList.add('disabled');
 }
 if (params.get('flow')) {
   const f = Number(params.get('flow'));

@@ -40,8 +40,8 @@ const TAIL_POINTS = 10;
 const MAX_SPARKS = 600;
 const MAX_SHOCKWAVES = 96;
 const TRACT_STEPS = 22;
-const STREAM_PER_EDGE = 12;
-const STREAM_TAIL = 4;
+const STREAM_PER_EDGE = 16;
+const STREAM_TAIL = 6;
 
 function resolveColor(keyOrHex, fallback = SIGNAL_PALETTE.cyan) {
   if (!keyOrHex) return fallback.clone();
@@ -108,6 +108,7 @@ export function mountConnectome(container, opts = {}) {
     })
   );
   pulseCloud.renderOrder = 8;
+  pulseCloud.frustumCulled = false;
   scene.add(pulseCloud);
 
   const sparkPos = new Float32Array(MAX_SPARKS * 3);
@@ -127,6 +128,7 @@ export function mountConnectome(container, opts = {}) {
     })
   );
   sparkCloud.renderOrder = 7;
+  sparkCloud.frustumCulled = false;
   scene.add(sparkCloud);
 
   // Live topology state
@@ -555,22 +557,22 @@ export function mountConnectome(container, opts = {}) {
       const totalStreamVerts = streamParticles.length * STREAM_TAIL;
       const sPos = new Float32Array(totalStreamVerts * 3);
       const sCol = new Float32Array(totalStreamVerts * 3);
-      sPos.fill(9999);
       const streamGeo = new THREE.BufferGeometry();
       streamPosAttr = new THREE.BufferAttribute(sPos, 3);
       streamColAttr = new THREE.BufferAttribute(sCol, 3);
       streamGeo.setAttribute('position', streamPosAttr);
       streamGeo.setAttribute('color', streamColAttr);
       streamMat = new THREE.PointsMaterial({
-        size: 0.08 + streamIntensity * 0.095,
+        size: 0.13 + streamIntensity * 0.14,
         vertexColors: true,
         transparent: true,
-        opacity: Math.min(1.0, 0.25 + streamIntensity * 0.55),
+        opacity: Math.min(1.0, 0.30 + streamIntensity * 0.55),
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       streamCloud = new THREE.Points(streamGeo, streamMat);
-      streamCloud.renderOrder = 6;
+      streamCloud.renderOrder = 7;
+      streamCloud.frustumCulled = false;
       streamCloud.visible = streamEnabled && streamIntensity > 0.01;
       worldGroup.add(streamCloud);
     }
@@ -1303,12 +1305,12 @@ export function mountConnectome(container, opts = {}) {
       const showStream = streamEnabled && streamIntensity > 0.01;
       streamCloud.visible = showStream;
       if (showStream) {
-        streamMat.size = 0.08 + streamIntensity * 0.095;
-        streamMat.opacity = Math.min(1.0, 0.25 + streamIntensity * 0.55);
+        streamMat.size = 0.13 + streamIntensity * 0.14;
+        streamMat.opacity = Math.min(1.0, 0.30 + streamIntensity * 0.55);
         const sPos = streamPosAttr.array;
         const sCol = streamColAttr.array;
-        const brightBoost = Math.min(1.5, 0.35 + streamIntensity * 0.65);
-        const whiteMix = Math.max(0, (streamIntensity - 1.0) * 0.45);
+        const brightBoost = Math.min(1.75, 0.35 + streamIntensity * 0.75);
+        const whiteMix = Math.max(0, (streamIntensity - 1.0) * 0.5);
         let sWrite = 0;
 
         for (let i = 0; i < streamParticles.length; i++) {

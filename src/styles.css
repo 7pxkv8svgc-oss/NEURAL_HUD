@@ -221,6 +221,10 @@ nav.hud-nav button.active {
   cursor: pointer;
 }
 
+.flow-control.disabled {
+  opacity: 0.42;
+}
+
 #stream-value {
   color: var(--ink0);
   min-width: 34px;
