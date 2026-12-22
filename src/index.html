@@ -26,6 +26,13 @@
         <button id="btn-connect" type="button">Connect</button>
       </span>
 
+      <button id="btn-stream" type="button" class="active" title="Toggle continuous TX/RX filament particle stream">Stream</button>
+      <span class="flow-control" title="Adjust TX/RX particle stream brightness and intensity">
+        <label for="stream-slider">FLOW</label>
+        <input id="stream-slider" type="range" min="0" max="2" step="0.05" value="1" aria-label="Particle stream brightness" />
+        <span id="stream-value">100%</span>
+      </span>
+
       <button id="btn-surge" type="button">Surge</button>
       <button id="btn-orbit" type="button" class="active">Orbit</button>
       <button id="btn-reset" type="button">Reset View</button>
@@ -43,6 +50,9 @@
     <section id="stage-col">
       <div id="canvas-wrap"></div>
       <div class="packet-legend" aria-hidden="true">
+        <span class="legend-item"><i class="legend-dot ld-tx"></i>TX</span>
+        <span class="legend-item"><i class="legend-dot ld-rx"></i>RX</span>
+        <span class="legend-sep">|</span>
         <span class="legend-item"><i class="legend-dot ld-cyan"></i>CYAN</span>
         <span class="legend-item"><i class="legend-dot ld-emerald"></i>EMERALD</span>
         <span class="legend-item"><i class="legend-dot ld-amber"></i>AMBER</span>

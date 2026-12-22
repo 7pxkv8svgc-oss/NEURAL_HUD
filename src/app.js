@@ -16,6 +16,9 @@ const sourceSelect = document.getElementById('source-select');
 const endpointBar = document.getElementById('endpoint-bar');
 const endpointInput = document.getElementById('endpoint-input');
 const btnConnect = document.getElementById('btn-connect');
+const btnStream = document.getElementById('btn-stream');
+const streamSlider = document.getElementById('stream-slider');
+const streamValue = document.getElementById('stream-value');
 const btnSurge = document.getElementById('btn-surge');
 const btnOrbit = document.getElementById('btn-orbit');
 const btnReset = document.getElementById('btn-reset');
@@ -241,6 +244,16 @@ endpointInput.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter') startSource(sourceSelect.value);
 });
 
+btnStream.addEventListener('click', () => {
+  const on = engine.toggleStream();
+  btnStream.classList.toggle('active', on);
+});
+
+streamSlider.addEventListener('input', () => {
+  const actual = engine.setStreamIntensity(Number(streamSlider.value));
+  streamValue.textContent = `${Math.round(actual * 100)}%`;
+});
+
 btnSurge.addEventListener('click', () => engine.triggerSurge());
 
 btnOrbit.addEventListener('click', () => {
@@ -266,8 +279,20 @@ document.querySelectorAll('[data-theme-btn]').forEach((btn) => {
   });
 });
 
-// Boot from query parameters (?sse=..., ?ws=..., ?preset=...)
+// Boot from query parameters (?sse=..., ?ws=..., ?preset=..., ?stream=0|1, ?flow=0..2)
 const params = new URLSearchParams(window.location.search);
+if (params.get('stream') === '0' || params.get('stream') === 'false') {
+  engine.setStreamEnabled(false);
+  btnStream.classList.remove('active');
+}
+if (params.get('flow')) {
+  const f = Number(params.get('flow'));
+  if (Number.isFinite(f)) {
+    const actual = engine.setStreamIntensity(f);
+    streamSlider.value = String(actual);
+    streamValue.textContent = `${Math.round(actual * 100)}%`;
+  }
+}
 if (params.get('sse')) {
   sourceSelect.value = 'sse';
   startSource('sse', params.get('sse'));

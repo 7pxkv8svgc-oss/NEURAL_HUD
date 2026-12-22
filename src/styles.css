@@ -199,6 +199,34 @@ nav.hud-nav button.active {
   width: 200px;
 }
 
+.flow-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  background: var(--bg0);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--ink1);
+}
+
+.flow-control input[type="range"] {
+  width: 72px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+#stream-value {
+  color: var(--ink0);
+  min-width: 34px;
+  text-align: right;
+}
+
 /* 3-Theme Switcher */
 .theme-switcher {
   display: inline-flex;
@@ -352,11 +380,17 @@ nav.hud-nav button.active {
   display: inline-block;
 }
 
+.ld-tx { background: #00f0ff; }
+.ld-rx { background: #ff4fd8; }
 .ld-cyan { background: #00f0ff; }
 .ld-emerald { background: #00ff9d; }
 .ld-amber { background: #ffb000; }
 .ld-violet { background: #c85cff; }
 .ld-crimson { background: #ff1e56; }
+
+.legend-sep {
+  color: #3a3a44;
+}
 
 /* Right Collapsible Inspector Rail */
 #rail {

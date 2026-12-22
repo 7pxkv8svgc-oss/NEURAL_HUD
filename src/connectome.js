@@ -24,6 +24,8 @@ const IDLE_TISSUE = new THREE.Color(0x162542);
 const CORTEX_LATTICE = new THREE.Color(0x13264a);
 const BOUTON_IDLE = new THREE.Color(0x2d4e85);
 const WHITE_HOT = new THREE.Color(0xffffff);
+const STREAM_TX_COLOR = new THREE.Color(0x00f0ff);
+const STREAM_RX_COLOR = new THREE.Color(0xff4fd8);
 
 export const SIGNAL_PALETTE = {
   cyan:    new THREE.Color(0x00f0ff),
@@ -38,6 +40,8 @@ const TAIL_POINTS = 10;
 const MAX_SPARKS = 600;
 const MAX_SHOCKWAVES = 96;
 const TRACT_STEPS = 22;
+const STREAM_PER_EDGE = 12;
+const STREAM_TAIL = 4;
 
 function resolveColor(keyOrHex, fallback = SIGNAL_PALETTE.cyan) {
   if (!keyOrHex) return fallback.clone();
@@ -65,6 +69,10 @@ export function mountConnectome(container, opts = {}) {
   let camTheta = defaultCam.theta;
   let camPhi = defaultCam.phi;
   let autoOrbit = opts.autoOrbit !== false;
+  let streamEnabled = opts.streamEnabled !== false;
+  let streamIntensity = Number.isFinite(opts.streamIntensity)
+    ? Math.max(0, Math.min(2.0, opts.streamIntensity))
+    : 1.0;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
@@ -144,6 +152,11 @@ export function mountConnectome(container, opts = {}) {
   let gyroRing2 = null;
   let gyroRate = null;
   let selectedNodeId = null;
+  let streamParticles = [];
+  let streamCloud = null;
+  let streamMat = null;
+  let streamPosAttr = null;
+  let streamColAttr = null;
 
   const activePulses = [];
   const activeSparks = [];
@@ -241,6 +254,11 @@ export function mountConnectome(container, opts = {}) {
     gyroRing1 = null;
     gyroRing2 = null;
     gyroRate = null;
+    streamParticles = [];
+    streamCloud = null;
+    streamMat = null;
+    streamPosAttr = null;
+    streamColAttr = null;
 
     const topoSeed = Number.isFinite(topo.seed) ? topo.seed : 20260101;
     rand = mulberry32(topoSeed);
@@ -518,6 +536,44 @@ export function mountConnectome(container, opts = {}) {
     );
     boutonCloud.renderOrder = 3;
     worldGroup.add(boutonCloud);
+
+    // 2B. Continuous Toggleable TX/RX Filament Particle Stream
+    if (edgeList.length > 0) {
+      for (const tr of edgeList) {
+        for (let k = 0; k < STREAM_PER_EDGE; k++) {
+          const isRx = k % 2 === 1;
+          const strand = tr.strands[k % tr.strands.length];
+          streamParticles.push({
+            tract: tr,
+            strand,
+            isRx,
+            t: rand(),
+            speed: 0.22 + rand() * 0.24,
+          });
+        }
+      }
+      const totalStreamVerts = streamParticles.length * STREAM_TAIL;
+      const sPos = new Float32Array(totalStreamVerts * 3);
+      const sCol = new Float32Array(totalStreamVerts * 3);
+      sPos.fill(9999);
+      const streamGeo = new THREE.BufferGeometry();
+      streamPosAttr = new THREE.BufferAttribute(sPos, 3);
+      streamColAttr = new THREE.BufferAttribute(sCol, 3);
+      streamGeo.setAttribute('position', streamPosAttr);
+      streamGeo.setAttribute('color', streamColAttr);
+      streamMat = new THREE.PointsMaterial({
+        size: 0.08 + streamIntensity * 0.095,
+        vertexColors: true,
+        transparent: true,
+        opacity: Math.min(1.0, 0.25 + streamIntensity * 0.55),
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      streamCloud = new THREE.Points(streamGeo, streamMat);
+      streamCloud.renderOrder = 6;
+      streamCloud.visible = streamEnabled && streamIntensity > 0.01;
+      worldGroup.add(streamCloud);
+    }
 
     // 3. Luminous Point-Cloud Somas + Per-Node Spinning Wireframe Energy Cages
     for (const [id, node] of nodeMap.entries()) {
@@ -1242,6 +1298,53 @@ export function mountConnectome(container, opts = {}) {
       sw.mesh.material.opacity = sw.type === 'tx' ? (1 - prog) * 0.92 : 0.25 + prog * 0.72;
     }
 
+    // Advance continuous toggleable TX/RX filament particle stream
+    if (streamCloud && streamPosAttr && streamColAttr && streamMat) {
+      const showStream = streamEnabled && streamIntensity > 0.01;
+      streamCloud.visible = showStream;
+      if (showStream) {
+        streamMat.size = 0.08 + streamIntensity * 0.095;
+        streamMat.opacity = Math.min(1.0, 0.25 + streamIntensity * 0.55);
+        const sPos = streamPosAttr.array;
+        const sCol = streamColAttr.array;
+        const brightBoost = Math.min(1.5, 0.35 + streamIntensity * 0.65);
+        const whiteMix = Math.max(0, (streamIntensity - 1.0) * 0.45);
+        let sWrite = 0;
+
+        for (let i = 0; i < streamParticles.length; i++) {
+          const sp = streamParticles[i];
+          const heatMult = 1.0 + sp.tract.heat * 0.65;
+          sp.t = (sp.t + sp.speed * heatMult * dt) % 1.0;
+          const baseCol = sp.isRx ? STREAM_RX_COLOR : STREAM_TX_COLOR;
+
+          for (let seg = 0; seg < STREAM_TAIL; seg++) {
+            const rawT = sp.t - seg * 0.016;
+            const wrappedT = rawT < 0 ? rawT + 1.0 : rawT;
+            const evalT = sp.isRx ? 1.0 - wrappedT : wrappedT;
+            const pt = evalStrandPoint(sp.strand, evalT);
+            const fade = Math.pow(1.0 - seg / STREAM_TAIL, 1.45) * brightBoost;
+            const idx = sWrite * 3;
+            sPos[idx] = pt.x;
+            sPos[idx + 1] = pt.y;
+            sPos[idx + 2] = pt.z;
+
+            if (seg === 0) {
+              sCol[idx] = Math.min(1.0, (baseCol.r + (1.0 - baseCol.r) * (0.28 + whiteMix)) * brightBoost);
+              sCol[idx + 1] = Math.min(1.0, (baseCol.g + (1.0 - baseCol.g) * (0.28 + whiteMix)) * brightBoost);
+              sCol[idx + 2] = Math.min(1.0, (baseCol.b + (1.0 - baseCol.b) * (0.28 + whiteMix)) * brightBoost);
+            } else {
+              sCol[idx] = Math.min(1.0, baseCol.r * fade);
+              sCol[idx + 1] = Math.min(1.0, baseCol.g * fade);
+              sCol[idx + 2] = Math.min(1.0, baseCol.b * fade);
+            }
+            sWrite++;
+          }
+        }
+        streamPosAttr.needsUpdate = true;
+        streamColAttr.needsUpdate = true;
+      }
+    }
+
     renderer.render(scene, camera);
   }
   rafId = window.requestAnimationFrame(animate);
@@ -1259,6 +1362,25 @@ export function mountConnectome(container, opts = {}) {
     toggleOrbit() {
       autoOrbit = !autoOrbit;
       return autoOrbit;
+    },
+    toggleStream() {
+      streamEnabled = !streamEnabled;
+      return streamEnabled;
+    },
+    setStreamEnabled(enabled) {
+      streamEnabled = Boolean(enabled);
+      return streamEnabled;
+    },
+    getStreamEnabled() {
+      return streamEnabled;
+    },
+    setStreamIntensity(val) {
+      const next = Math.max(0, Math.min(2.0, Number(val)));
+      streamIntensity = Number.isFinite(next) ? next : 1.0;
+      return streamIntensity;
+    },
+    getStreamIntensity() {
+      return streamIntensity;
     },
     resetView() {
       camRadius = defaultCam.radius;
