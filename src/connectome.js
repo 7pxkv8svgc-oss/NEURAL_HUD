@@ -108,7 +108,7 @@ export function mountConnectome(container, opts = {}) {
     })
   );
   pulseCloud.renderOrder = 8;
-  pulseCloud.frustumCulled = false;
+  pulseCloud.visible = false;
   scene.add(pulseCloud);
 
   const sparkPos = new Float32Array(MAX_SPARKS * 3);
@@ -1197,10 +1197,8 @@ export function mountConnectome(container, opts = {}) {
       boutonColAttr.needsUpdate = true;
     }
 
-    // Advance flying comet-tail swarm
-    pulsePos.fill(9999);
-    pulseCol.fill(0);
-    let writeIdx = 0;
+    // Advance invisible arrival timers for event hops (triggers RX soma ignition;
+    // filament wavefronts handle event visuals, while streamCloud handles toggleable particles)
     for (let i = activePulses.length - 1; i >= 0; i--) {
       const p = activePulses[i];
       p.t += p.speed * dt;
@@ -1219,36 +1217,8 @@ export function mountConnectome(container, opts = {}) {
           }
         }
         activePulses.splice(i, 1);
-        continue;
-      }
-      if (p.t < 0) continue;
-      for (let s = 0; s < TAIL_POINTS; s++) {
-        const rawT = Math.max(0, p.t - s * 0.017);
-        const evalT = p.reverse ? 1.0 - rawT : rawT;
-        const pt = evalStrandPoint(p.strand, evalT);
-        const fade = Math.pow(1.0 - s / TAIL_POINTS, 1.35);
-        const idx = writeIdx * 3;
-        pulsePos[idx] = pt.x;
-        pulsePos[idx + 1] = pt.y;
-        pulsePos[idx + 2] = pt.z;
-        if (s === 0) {
-          pulseCol[idx] = 1.0;
-          pulseCol[idx + 1] = 1.0;
-          pulseCol[idx + 2] = 1.0;
-        } else if (s === 1) {
-          pulseCol[idx] = 0.55 + p.color.r * 0.45;
-          pulseCol[idx + 1] = 0.55 + p.color.g * 0.45;
-          pulseCol[idx + 2] = 0.55 + p.color.b * 0.45;
-        } else {
-          pulseCol[idx] = p.color.r * fade;
-          pulseCol[idx + 1] = p.color.g * fade;
-          pulseCol[idx + 2] = p.color.b * fade;
-        }
-        writeIdx++;
       }
     }
-    pulseGeo.attributes.position.needsUpdate = true;
-    pulseGeo.attributes.color.needsUpdate = true;
 
     // Advance radial discharge sparks
     sparkPos.fill(9999);
