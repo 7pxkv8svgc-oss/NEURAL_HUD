@@ -16,7 +16,7 @@ Feed it any graph of nodes, edges, telemetry states, and event paths to visualiz
 - **High-impact WebGL visual engine (`src/connectome.js`)**:
   - 3-generation fractal dendritic arbors with terminal synaptic bouton clouds & radial outward lightning waves
   - Multi-strand helically braided axon bundles with 4.5s plasma afterglow & traveling white-hot depolarization wavefronts
-  - Toggleable continuous **TX/RX filament particle stream** gliding along axon strands with distinct TX (`#00f0ff` cyan) and RX (`#ff4fd8` magenta) colors and a live **FLOW** brightness/intensity slider (`0%–200%`)
+  - Toggleable continuous **TX/RX filament particle stream** gliding along axon strands with distinct TX (`#00f0ff` cyan) and RX (`#ff4fd8` magenta) colors and a live **FLOW** brightness/intensity slider (`0%–100%`)
   - Bounded 2,000-particle flying swarm with 10-point white-hot comet tails
   - TX/RX node firing reactions: swell, spin boost, white-hot core ignition, spinning wireframe energy cage, orthogonal 3-plane 3D shockwave triads, radial discharge sparks, and projected `[TX]`/`[RX]` callout pins
   - Quad-axis counter-rotating reactor rings on whichever node sets `core: true` (omitted if none)
@@ -64,7 +64,7 @@ curl -X POST http://127.0.0.1:8080/event \
 - `?preset=homelab` — Start on Homelab LAN demo (default)
 - `?preset=microservices` — Start on Microservices demo
 - `?stream=0` — Start with the continuous TX/RX filament stream disabled
-- `?flow=1.4` — Set initial TX/RX filament stream brightness/intensity (`0`–`2`)
+- `?flow=0.75` — Set initial TX/RX filament stream brightness/intensity (`0`–`1`)
 - `?sse=http://host:port/events` — Connect directly to an SSE stream
 - `?ws=ws://host:port/ws` — Connect directly to a WebSocket stream
 

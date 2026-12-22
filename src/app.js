@@ -4,7 +4,7 @@
  * and pluggable transports (demo presets, SSE, WebSocket).
  */
 
-import { mountConnectome } from './connectome.js?v=2';
+import { mountConnectome } from './connectome.js?v=3';
 import { createDemoAdapter, createSSEAdapter, createWebSocketAdapter } from './transport.js';
 
 const MAX_TAPE_ROWS = 40;
@@ -281,7 +281,7 @@ document.querySelectorAll('[data-theme-btn]').forEach((btn) => {
   });
 });
 
-// Boot from query parameters (?sse=..., ?ws=..., ?preset=..., ?stream=0|1, ?flow=0..2)
+// Boot from query parameters (?sse=..., ?ws=..., ?preset=..., ?stream=0|1, ?flow=0..1)
 const params = new URLSearchParams(window.location.search);
 if (params.get('stream') === '0' || params.get('stream') === 'false') {
   engine.setStreamEnabled(false);

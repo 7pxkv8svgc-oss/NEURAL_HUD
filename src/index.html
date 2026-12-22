@@ -29,8 +29,8 @@
       <button id="btn-stream" type="button" class="active" title="Toggle continuous TX/RX filament particle stream">Stream</button>
       <span class="flow-control" title="Adjust TX/RX particle stream brightness and intensity">
         <label for="stream-slider">FLOW</label>
-        <input id="stream-slider" type="range" min="0" max="2" step="0.05" value="1" aria-label="Particle stream brightness" />
-        <span id="stream-value">100%</span>
+        <input id="stream-slider" type="range" min="0" max="1" step="0.02" value="0.75" aria-label="Particle stream brightness" />
+        <span id="stream-value">75%</span>
       </span>
 
       <button id="btn-surge" type="button">Surge</button>
@@ -100,6 +100,6 @@
     </aside>
   </main>
 
-  <script type="module" src="./app.js?v=2"></script>
+  <script type="module" src="./app.js?v=3"></script>
 </body>
 </html>

@@ -71,8 +71,8 @@ export function mountConnectome(container, opts = {}) {
   let autoOrbit = opts.autoOrbit !== false;
   let streamEnabled = opts.streamEnabled !== false;
   let streamIntensity = Number.isFinite(opts.streamIntensity)
-    ? Math.max(0, Math.min(2.0, opts.streamIntensity))
-    : 1.0;
+    ? Math.max(0, Math.min(1.0, opts.streamIntensity))
+    : 0.75;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
@@ -537,10 +537,10 @@ export function mountConnectome(container, opts = {}) {
       streamGeo.setAttribute('position', streamPosAttr);
       streamGeo.setAttribute('color', streamColAttr);
       streamMat = new THREE.PointsMaterial({
-        size: 0.13 + streamIntensity * 0.14,
+        size: 0.08 + streamIntensity * 0.141,
         vertexColors: true,
         transparent: true,
-        opacity: Math.min(1.0, 0.30 + streamIntensity * 0.55),
+        opacity: streamIntensity * 0.66,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
@@ -1249,12 +1249,13 @@ export function mountConnectome(container, opts = {}) {
       const showStream = streamEnabled && streamIntensity > 0.01;
       streamCloud.visible = showStream;
       if (showStream) {
-        streamMat.size = 0.13 + streamIntensity * 0.14;
-        streamMat.opacity = Math.min(1.0, 0.30 + streamIntensity * 0.55);
+        // Rescaled so 100% (1.0) matches the calibrated 65% peak with smooth 0..100% granularity
+        streamMat.size = 0.08 + streamIntensity * 0.141;
+        streamMat.opacity = streamIntensity * 0.66;
         const sPos = streamPosAttr.array;
         const sCol = streamColAttr.array;
-        const brightBoost = Math.min(1.75, 0.35 + streamIntensity * 0.75);
-        const whiteMix = Math.max(0, (streamIntensity - 1.0) * 0.5);
+        const brightBoost = 0.15 + streamIntensity * 0.69;
+        const whiteMix = 0.24 * streamIntensity;
         let sWrite = 0;
 
         for (let i = 0; i < streamParticles.length; i++) {
@@ -1321,8 +1322,8 @@ export function mountConnectome(container, opts = {}) {
       return streamEnabled;
     },
     setStreamIntensity(val) {
-      const next = Math.max(0, Math.min(2.0, Number(val)));
-      streamIntensity = Number.isFinite(next) ? next : 1.0;
+      const next = Math.max(0, Math.min(1.0, Number(val)));
+      streamIntensity = Number.isFinite(next) ? next : 0.75;
       return streamIntensity;
     },
     getStreamIntensity() {
