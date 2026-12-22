@@ -14,8 +14,8 @@ Feed it any graph of nodes, edges, telemetry states, and event paths to visualiz
 - **Zero-build & zero-CDN** — Vendored Three.js `0.187.0` lives in `src/vendor/`. Deploy `src/` straight to GitHub Pages or serve it locally with any static HTTP server.
 - **Clearance-aware adaptive layout + live Spread control** — Provide explicit `pos: [x, y, z]` coordinates or omit `pos` to let `src/layout.js` auto-arrange groups into well-spaced 3D hemispheres around an optional `core: true` node. Use the header **SPREAD** slider (`0.65x`–`2.40x`) or `?spread=` query parameter to expand dense graphs on the fly.
 - **High-impact WebGL visual engine (`src/connectome.js`)**:
-  - Visually separated compact dendritic coronas vs. high-contrast helically braided axon bundles with **Nodes of Ranvier** runway rings that ignite sequentially as wavefronts sweep down each tract
-  - Procedural offscreen-canvas volumetric plasma glow sprites on soma cores, comet heads, sparks, and terminal synaptic boutons (true bloom look with zero post-processing overhead)
+  - Lush, sinuous 3-generation dendritic arbors paired with sweeping 12-strand helically braided nerve fascicles and **organic axonal varicosities** (bioluminescent swellings nestled along the fibers that ignite in sequence as wavefronts pass)
+  - Crisp point-cloud soma nuclei with ignition-only volumetric plasma coronas, luminous comet-tail orbs, sparks, and synaptic boutons (zero post-processing overhead)
   - High-voltage jagged synaptic lightning arcs crackling along tracts during high-intensity bursts, errors (`crimson`), `Replay`, and `Surge`
   - Bidirectional traffic lane separation so opposing `A → B` and `B → A` streams pass cleanly
   - **1-hop focus isolation** — Click any node pin or card to dim unrelated nodes/tracts and spotlight its immediate neighborhood (click the background or same node again to clear)
