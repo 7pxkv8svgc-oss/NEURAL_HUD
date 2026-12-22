@@ -4,7 +4,7 @@
  * and pluggable transports (demo presets, SSE, WebSocket).
  */
 
-import { mountConnectome } from './connectome.js?v=3';
+import { mountConnectome } from './connectome.js?v=4';
 import { createDemoAdapter, createSSEAdapter, createWebSocketAdapter } from './transport.js';
 
 const MAX_TAPE_ROWS = 40;
@@ -16,6 +16,7 @@ const sourceSelect = document.getElementById('source-select');
 const endpointBar = document.getElementById('endpoint-bar');
 const endpointInput = document.getElementById('endpoint-input');
 const btnConnect = document.getElementById('btn-connect');
+const btnCosmic = document.getElementById('btn-cosmic');
 const btnStream = document.getElementById('btn-stream');
 const flowControl = document.querySelector('.flow-control');
 const streamSlider = document.getElementById('stream-slider');
@@ -245,6 +246,11 @@ endpointInput.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter') startSource(sourceSelect.value);
 });
 
+btnCosmic.addEventListener('click', () => {
+  const on = engine.toggleCosmic();
+  btnCosmic.classList.toggle('active', on);
+});
+
 btnStream.addEventListener('click', () => {
   const on = engine.toggleStream();
   btnStream.classList.toggle('active', on);
@@ -281,8 +287,12 @@ document.querySelectorAll('[data-theme-btn]').forEach((btn) => {
   });
 });
 
-// Boot from query parameters (?sse=..., ?ws=..., ?preset=..., ?stream=0|1, ?flow=0..1)
+// Boot from query parameters (?sse=..., ?ws=..., ?preset=..., ?cosmic=0|1, ?stream=0|1, ?flow=0..1)
 const params = new URLSearchParams(window.location.search);
+if (params.get('cosmic') === '0' || params.get('cosmic') === 'false') {
+  engine.setCosmicEnabled(false);
+  btnCosmic.classList.remove('active');
+}
 if (params.get('stream') === '0' || params.get('stream') === 'false') {
   engine.setStreamEnabled(false);
   btnStream.classList.remove('active');

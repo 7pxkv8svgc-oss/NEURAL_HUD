@@ -21,8 +21,11 @@ import { mulberry32, resolveNodePositions, computeBoundingRadius } from './layou
 
 const BG_VOID = 0x03050a;
 const IDLE_TISSUE = new THREE.Color(0x162542);
+const COSMIC_TISSUE = new THREE.Color(0x1f3f7a);
+const COSMIC_CORE = new THREE.Color(0xffcf82);
 const CORTEX_LATTICE = new THREE.Color(0x13264a);
 const BOUTON_IDLE = new THREE.Color(0x2d4e85);
+const COSMIC_BOUTON = new THREE.Color(0xffb85c);
 const WHITE_HOT = new THREE.Color(0xffffff);
 const STREAM_TX_COLOR = new THREE.Color(0x00f0ff);
 const STREAM_RX_COLOR = new THREE.Color(0xff4fd8);
@@ -54,6 +57,25 @@ function resolveColor(keyOrHex, fallback = SIGNAL_PALETTE.cyan) {
   }
 }
 
+function makeStarlightTexture() {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const half = size / 2;
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+  grad.addColorStop(0.18, 'rgba(255,244,220,0.72)');
+  grad.addColorStop(0.45, 'rgba(255,210,150,0.20)');
+  grad.addColorStop(1.0, 'rgba(255,210,150,0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function mountConnectome(container, opts = {}) {
   const onNodeSelect = typeof opts.onNodeSelect === 'function' ? opts.onNodeSelect : () => {};
   let width = container.clientWidth || 800;
@@ -69,6 +91,7 @@ export function mountConnectome(container, opts = {}) {
   let camTheta = defaultCam.theta;
   let camPhi = defaultCam.phi;
   let autoOrbit = opts.autoOrbit !== false;
+  let cosmicEnabled = opts.cosmicEnabled !== false;
   let streamEnabled = opts.streamEnabled !== false;
   let streamIntensity = Number.isFinite(opts.streamIntensity)
     ? Math.max(0, Math.min(1.0, opts.streamIntensity))
@@ -79,6 +102,8 @@ export function mountConnectome(container, opts = {}) {
   renderer.setSize(width, height);
   container.innerHTML = '';
   container.appendChild(renderer.domElement);
+
+  const starlightTexture = makeStarlightTexture();
 
   // Projected 2D Callout Pin Overlay
   const pinLayer = document.createElement('div');
@@ -137,6 +162,7 @@ export function mountConnectome(container, opts = {}) {
   let streamMat = null;
   let streamPosAttr = null;
   let streamColAttr = null;
+  let cosmicGroup = null;
 
   const activePulses = [];
   const activeSparks = [];
@@ -235,6 +261,7 @@ export function mountConnectome(container, opts = {}) {
     streamMat = null;
     streamPosAttr = null;
     streamColAttr = null;
+    cosmicGroup = null;
 
     const topoSeed = Number.isFinite(topo.seed) ? topo.seed : 20260101;
     rand = mulberry32(topoSeed);
@@ -309,6 +336,7 @@ export function mountConnectome(container, opts = {}) {
       depthWrite: false,
     });
     cortexLines = new THREE.LineSegments(new THREE.WireframeGeometry(cortexGeo), cortexMat);
+    cortexLines.visible = !cosmicEnabled;
     worldGroup.add(cortexLines);
 
     const starCount = 560;
@@ -550,6 +578,214 @@ export function mountConnectome(container, opts = {}) {
       streamCloud.visible = streamEnabled && streamIntensity > 0.01;
       worldGroup.add(streamCloud);
     }
+
+    // 2C. Toggleable Large-Scale Cosmic Web Layer (dark-matter filaments, voids, golden superclusters)
+    cosmicGroup = new THREE.Group();
+    const cRand = mulberry32((topoSeed ^ 0x51a7c0de) >>> 0);
+    const webPos = [];
+    const webCol = [];
+    const dustPos = [];
+    const dustCol = [];
+    const haloPos = [];
+    const haloCol = [];
+
+    // Carve 5 dark cosmic voids in the outer shell so filaments frame realistic empty pockets
+    const voids = [];
+    for (let v = 0; v < 5; v++) {
+      const u = cRand() * 2 - 1;
+      const th = (v / 5) * Math.PI * 2 + cRand() * 0.7;
+      const s = Math.sqrt(Math.max(0, 1 - u * u));
+      const vr = shellR * (0.85 + cRand() * 0.35);
+      voids.push({
+        pos: new THREE.Vector3(vr * s * Math.cos(th), vr * u * 0.65, vr * s * Math.sin(th)),
+        r: shellR * (0.34 + cRand() * 0.14),
+      });
+    }
+
+    // Generate outer background galaxy cluster junctions avoiding the dark voids
+    const anchors = [];
+    let attempts = 0;
+    while (anchors.length < 52 && attempts < 500) {
+      attempts++;
+      const u = cRand() * 2 - 1;
+      const th = cRand() * Math.PI * 2;
+      const s = Math.sqrt(Math.max(0, 1 - u * u));
+      const rr = shellR * (0.76 + cRand() * 0.92);
+      const pt = new THREE.Vector3(rr * s * Math.cos(th), rr * u * 0.72, rr * s * Math.sin(th));
+      if (voids.some((vd) => pt.distanceTo(vd.pos) < vd.r)) continue;
+      anchors.push(pt);
+    }
+
+    const webSapphire = new THREE.Color(0x28559e);
+    const webViolet = new THREE.Color(0x4c3c8a);
+    const webSilver = new THREE.Color(0x7ca2d6);
+    const goldHot = new THREE.Color(0xffc978);
+    const amberDeep = new THREE.Color(0xff9c3b);
+    const pearl = new THREE.Color(0xfff3de);
+
+    function addCosmicFilament(p1, p2, strandsN, dim = 1.0) {
+      const axis = p2.clone().sub(p1);
+      const len = Math.max(0.5, axis.length());
+      const upV = Math.abs(axis.y / len) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+      const q1 = new THREE.Vector3().crossVectors(axis, upV).normalize();
+      const q2 = new THREE.Vector3().crossVectors(axis, q1).normalize();
+
+      for (let s = 0; s < strandsN; s++) {
+        const ang = (s / strandsN) * Math.PI * 2 + cRand() * 0.9;
+        const bow = len * (0.12 + cRand() * 0.14);
+        const c1 = p1.clone().lerp(p2, 0.33).addScaledVector(q1, Math.cos(ang) * bow).addScaledVector(q2, Math.sin(ang) * bow);
+        const c2 = p1.clone().lerp(p2, 0.67).addScaledVector(q1, Math.cos(ang + 1.1) * bow).addScaledVector(q2, Math.sin(ang + 1.1) * bow);
+        const curve = new THREE.CubicBezierCurve3(p1, c1, c2, p2);
+
+        const baseC = (s % 3 === 0 ? webSapphire : s % 3 === 1 ? webViolet : webSilver).clone().multiplyScalar(dim);
+        const steps = 10;
+        let prev = p1.clone();
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          const pt = curve.getPoint(t);
+          // Brighter near junctions, gossamer faint in mid-filament
+          const endGlow = 0.55 + 0.45 * Math.pow(Math.abs(t - 0.5) * 2, 1.4);
+          webPos.push(prev.x, prev.y, prev.z, pt.x, pt.y, pt.z);
+          webCol.push(
+            baseC.r * endGlow, baseC.g * endGlow, baseC.b * endGlow,
+            baseC.r * endGlow, baseC.g * endGlow, baseC.b * endGlow
+          );
+          prev = pt;
+        }
+
+        // Bead tiny galaxies / star clusters along the dark-matter filament
+        const beads = 5;
+        for (let b = 0; b < beads; b++) {
+          const bt = 0.08 + cRand() * 0.84;
+          const pt = curve.getPoint(bt);
+          const jitter = 0.22;
+          dustPos.push(
+            pt.x + (cRand() - 0.5) * jitter,
+            pt.y + (cRand() - 0.5) * jitter,
+            pt.z + (cRand() - 0.5) * jitter
+          );
+          const dc = cRand() < 0.55 ? goldHot : (cRand() < 0.6 ? pearl : webSilver);
+          const br = (0.35 + cRand() * 0.65) * dim;
+          dustCol.push(dc.r * br, dc.g * br, dc.b * br);
+        }
+      }
+    }
+
+    // Connect each background cluster anchor to its 3 nearest neighbors
+    const seenPairs = new Set();
+    for (let i = 0; i < anchors.length; i++) {
+      const dists = [];
+      for (let j = 0; j < anchors.length; j++) {
+        if (i === j) continue;
+        dists.push({ j, d: anchors[i].distanceTo(anchors[j]) });
+      }
+      dists.sort((a, b) => a.d - b.d);
+      for (let k = 0; k < Math.min(3, dists.length); k++) {
+        const j = dists[k].j;
+        const key = i < j ? `${i}-${j}` : `${j}-${i}`;
+        if (seenPairs.has(key)) continue;
+        seenPairs.add(key);
+        addCosmicFilament(anchors[i], anchors[j], 3, 0.55);
+      }
+      // Warm golden supercluster halo at each background junction
+      haloPos.push(anchors[i].x, anchors[i].y, anchors[i].z);
+      const hc = cRand() < 0.65 ? amberDeep : goldHot;
+      const hb = 0.28 + cRand() * 0.42;
+      haloCol.push(hc.r * hb, hc.g * hb, hc.b * hb);
+    }
+
+    // Weave foreground neurons into the cosmic web + bead starlight along active axon tracts
+    for (const node of nodeMap.values()) {
+      const np = new THREE.Vector3(...node.pos);
+      const near = anchors
+        .map((ap, idx) => ({ ap, idx, d: np.distanceTo(ap) }))
+        .sort((a, b) => a.d - b.d)
+        .slice(0, 2);
+      for (const nItem of near) {
+        addCosmicFilament(np, nItem.ap, 2, 0.42);
+      }
+      // Soft golden galactic core glow around each real foreground node
+      haloPos.push(np.x, np.y, np.z);
+      haloCol.push(goldHot.r * 0.52, goldHot.g * 0.52, goldHot.b * 0.52);
+    }
+
+    // Scatter luminous golden-white galaxy beads densely along foreground axon bundles
+    for (const tr of edgeList) {
+      for (let k = 0; k < 28; k++) {
+        const rawT = cRand();
+        // Bias slightly toward node intersections like real supercluster filaments
+        const biasedT = rawT < 0.5 ? Math.pow(rawT * 2, 1.35) * 0.5 : 1.0 - Math.pow((1.0 - rawT) * 2, 1.35) * 0.5;
+        const strand = tr.strands[k % tr.strands.length];
+        const pt = evalStrandPoint(strand, biasedT);
+        dustPos.push(
+          pt.x + (cRand() - 0.5) * 0.28,
+          pt.y + (cRand() - 0.5) * 0.28,
+          pt.z + (cRand() - 0.5) * 0.28
+        );
+        const dc = cRand() < 0.5 ? amberDeep : (cRand() < 0.65 ? goldHot : pearl);
+        const br = 0.45 + cRand() * 0.55;
+        dustCol.push(dc.r * br, dc.g * br, dc.b * br);
+      }
+    }
+
+    const webGeo = new THREE.BufferGeometry();
+    webGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(webPos), 3));
+    webGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(webCol), 3));
+    const cosmicWebLines = new THREE.LineSegments(
+      webGeo,
+      new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    cosmicWebLines.renderOrder = 1;
+    cosmicGroup.add(cosmicWebLines);
+
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(dustPos), 3));
+    dustGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(dustCol), 3));
+    const cosmicDustCloud = new THREE.Points(
+      dustGeo,
+      new THREE.PointsMaterial({
+        size: 0.14,
+        map: starlightTexture,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.88,
+        alphaTest: 0.01,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    cosmicDustCloud.renderOrder = 2;
+    cosmicDustCloud.frustumCulled = false;
+    cosmicGroup.add(cosmicDustCloud);
+
+    const haloGeo = new THREE.BufferGeometry();
+    haloGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(haloPos), 3));
+    haloGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(haloCol), 3));
+    const cosmicHaloCloud = new THREE.Points(
+      haloGeo,
+      new THREE.PointsMaterial({
+        size: 1.45,
+        map: starlightTexture,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.46,
+        alphaTest: 0.01,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    cosmicHaloCloud.renderOrder = 2;
+    cosmicHaloCloud.frustumCulled = false;
+    cosmicGroup.add(cosmicHaloCloud);
+
+    cosmicGroup.visible = cosmicEnabled;
+    worldGroup.add(cosmicGroup);
 
     // 3. Luminous Point-Cloud Somas + Per-Node Spinning Wireframe Energy Cages
     for (const [id, node] of nodeMap.entries()) {
@@ -984,8 +1220,12 @@ export function mountConnectome(container, opts = {}) {
       clusterHeat += Math.max(sm.rxFlash, sm.txFlash);
     }
     if (cortexLines && cortexMat) {
+      cortexLines.visible = !cosmicEnabled;
       cortexLines.rotation.y += dt * (0.03 + clusterHeat * 0.025);
       cortexMat.opacity = Math.min(0.42, 0.14 + clusterHeat * 0.06);
+    }
+    if (cosmicGroup) {
+      cosmicGroup.visible = cosmicEnabled;
     }
     if (starField) {
       starField.rotation.y -= dt * 0.016;
@@ -1001,6 +1241,8 @@ export function mountConnectome(container, opts = {}) {
     }
 
     // Update braided axon tracts (4.5s plasma afterglow + white-hot wavefronts)
+    const restTissue = cosmicEnabled ? COSMIC_TISSUE : IDLE_TISSUE;
+    const restBouton = cosmicEnabled ? COSMIC_BOUTON : BOUTON_IDLE;
     if (colAttr && boutonColAttr) {
       const colArr = colAttr.array;
       const edgeDecay = Math.exp(-dt / 4.5);
@@ -1013,9 +1255,9 @@ export function mountConnectome(container, opts = {}) {
         }
 
         const h = tr.heat;
-        const baseR = IDLE_TISSUE.r + (tr.color.r - IDLE_TISSUE.r) * h * 0.95;
-        const baseG = IDLE_TISSUE.g + (tr.color.g - IDLE_TISSUE.g) * h * 0.95;
-        const baseB = IDLE_TISSUE.b + (tr.color.b - IDLE_TISSUE.b) * h * 0.95;
+        const baseR = restTissue.r + (tr.color.r - restTissue.r) * h * 0.95;
+        const baseG = restTissue.g + (tr.color.g - restTissue.g) * h * 0.95;
+        const baseB = restTissue.b + (tr.color.b - restTissue.b) * h * 0.95;
 
         const hasWaves = tr.waves.length > 0;
         for (let v = tr.startVertex; v < tr.startVertex + tr.count; v++) {
@@ -1087,21 +1329,21 @@ export function mountConnectome(container, opts = {}) {
 
         const stageCol =
           st.status === 'offline'
-            ? IDLE_TISSUE
+            ? restTissue
             : (st.status === 'err' || st.mem >= 0.92 || (st.temp != null && st.temp >= 80))
             ? SIGNAL_PALETTE.crimson
             : (st.status === 'warn' || st.mem >= 0.85 || (st.temp != null && st.temp >= 75))
             ? SIGNAL_PALETTE.amber
-            : sm.flashColor;
+            : (cosmicEnabled && fireLevel < 0.25 ? COSMIC_CORE : sm.flashColor);
 
-        tmpCol.copy(IDLE_TISSUE).lerp(stageCol, Math.min(1, st.status === 'offline' ? 0.15 : (0.45 + flare * 0.55)));
+        tmpCol.copy(restTissue).lerp(stageCol, Math.min(1, st.status === 'offline' ? 0.15 : (0.45 + flare * 0.55)));
         if (fireLevel > 0.35 && st.status !== 'offline') {
           tmpCol.lerp(WHITE_HOT, (fireLevel - 0.35) * 1.15);
         }
         sm.mat.color.copy(tmpCol);
         sm.mat.size = (node.core ? 0.145 : 0.11) * (1.0 + fireLevel * 0.55);
 
-        sm.cageMat.color.copy(IDLE_TISSUE).lerp(stageCol, Math.min(1, 0.25 + fireLevel * 0.75));
+        sm.cageMat.color.copy(restTissue).lerp(stageCol, Math.min(1, 0.25 + fireLevel * 0.75));
         if (fireLevel > 0.5) sm.cageMat.color.lerp(WHITE_HOT, (fireLevel - 0.5) * 0.8);
         sm.cageMat.opacity = Math.min(0.95, (st.status === 'offline' ? 0.08 : 0.18) + fireLevel * 0.78);
 
@@ -1112,9 +1354,9 @@ export function mountConnectome(container, opts = {}) {
             const vp = segParams[v];
             const radialHit = dw < 1.5 ? Math.max(0, 1.0 - Math.abs(vp - dw) / 0.28) : 0;
             const mix = Math.min(1, flare * 0.7 + radialHit * 0.95 + wave * 0.1);
-            let r = IDLE_TISSUE.r + (stageCol.r - IDLE_TISSUE.r) * mix;
-            let g = IDLE_TISSUE.g + (stageCol.g - IDLE_TISSUE.g) * mix;
-            let b = IDLE_TISSUE.b + (stageCol.b - IDLE_TISSUE.b) * mix;
+            let r = restTissue.r + (stageCol.r - restTissue.r) * mix;
+            let g = restTissue.g + (stageCol.g - restTissue.g) * mix;
+            let b = restTissue.b + (stageCol.b - restTissue.b) * mix;
             if (radialHit > 0.45) {
               const wh = (radialHit - 0.45) * 1.5;
               r = Math.min(1, r + (1 - r) * wh);
@@ -1128,7 +1370,7 @@ export function mountConnectome(container, opts = {}) {
 
           const tipHit = dw < 1.5 ? Math.max(0, 1.0 - Math.abs(1.0 - dw) / 0.32) : 0;
           const bMix = Math.min(1, flare * 0.85 + tipHit + wave * 0.15);
-          tmpCol.copy(BOUTON_IDLE).lerp(stageCol, bMix);
+          tmpCol.copy(restBouton).lerp(stageCol, bMix);
           if (tipHit > 0.35 || fireLevel > 0.55) {
             tmpCol.lerp(WHITE_HOT, Math.max(tipHit, fireLevel) * 0.85);
           }
@@ -1314,6 +1556,17 @@ export function mountConnectome(container, opts = {}) {
       streamEnabled = !streamEnabled;
       return streamEnabled;
     },
+    toggleCosmic() {
+      cosmicEnabled = !cosmicEnabled;
+      return cosmicEnabled;
+    },
+    setCosmicEnabled(enabled) {
+      cosmicEnabled = Boolean(enabled);
+      return cosmicEnabled;
+    },
+    getCosmicEnabled() {
+      return cosmicEnabled;
+    },
     setStreamEnabled(enabled) {
       streamEnabled = Boolean(enabled);
       return streamEnabled;
@@ -1347,6 +1600,7 @@ export function mountConnectome(container, opts = {}) {
       clearPendingTimers();
       clearShockwaves();
       disposeGroup(worldGroup);
+      starlightTexture.dispose();
       sparkGeo.dispose();
       sparkCloud.material.dispose();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
