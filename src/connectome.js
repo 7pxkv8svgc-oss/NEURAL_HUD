@@ -131,7 +131,7 @@ export function mountConnectome(container, opts = {}) {
   const pulseCloud = new THREE.Points(
     pulseGeo,
     new THREE.PointsMaterial({
-      size: 0.50,
+      size: 0.32,
       map: glowTexture,
       vertexColors: true,
       transparent: true,
@@ -152,7 +152,7 @@ export function mountConnectome(container, opts = {}) {
   const sparkCloud = new THREE.Points(
     sparkGeo,
     new THREE.PointsMaterial({
-      size: 0.30,
+      size: 0.19,
       map: glowTexture,
       vertexColors: true,
       transparent: true,
@@ -340,13 +340,13 @@ export function mountConnectome(container, opts = {}) {
 
     const posMap = resolveNodePositions(topo.nodes, topo.edges || [], topoSeed, currentSpread);
     const boundingR = computeBoundingRadius(posMap);
-    const shellR = Math.max(10.5, boundingR * 1.28);
+    const shellR = Math.max(8.4, boundingR * 1.18);
 
-    scene.fog.density = Math.max(0.006, Math.min(0.022, 0.22 / shellR));
+    scene.fog.density = Math.max(0.008, Math.min(0.026, 0.22 / shellR));
 
     const prevDefaultRadius = defaultCam.radius;
     defaultCam = {
-      radius: Math.max(17.0, shellR * 1.66),
+      radius: Math.max(13.8, boundingR * 2.15),
       theta: 0.16,
       phi: 1.18,
     };
@@ -439,12 +439,10 @@ export function mountConnectome(container, opts = {}) {
     starField = new THREE.Points(
       starGeo,
       new THREE.PointsMaterial({
-        size: 0.13,
-        map: glowTexture,
+        size: 0.075,
         vertexColors: true,
         transparent: true,
-        opacity: 0.56,
-        alphaTest: 0.01,
+        opacity: 0.62,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
@@ -469,12 +467,12 @@ export function mountConnectome(container, opts = {}) {
         const rr = Math.sqrt(Math.max(0, 1 - u * u));
         const dir = new THREE.Vector3(rr * Math.cos(th), u, rr * Math.sin(th));
 
-        // Asymmetric organic primary branch with subtle mid-bend (sinuous, not straight)
-        const asym = 0.68 + Math.pow(rand(), 1.35) * 0.85;
-        const len1 = node.radius * (0.68 + rand() * 0.54) * asym;
-        const bend = new THREE.Vector3((rand() - 0.5) * 0.36, (rand() - 0.5) * 0.36, (rand() - 0.5) * 0.36);
-        const elbow = origin.clone().addScaledVector(dir, len1 * 0.52).addScaledVector(bend, node.radius * 0.45);
-        const mid = origin.clone().addScaledVector(dir, len1).addScaledVector(bend, node.radius * 0.35);
+        // Asymmetric organic primary branch with subtle mid-bend (lush, airy silhouette)
+        const asym = 0.78 + Math.pow(rand(), 1.3) * 0.78;
+        const len1 = node.radius * (0.76 + rand() * 0.64) * asym;
+        const bend = new THREE.Vector3((rand() - 0.5) * 0.34, (rand() - 0.5) * 0.34, (rand() - 0.5) * 0.34);
+        const elbow = origin.clone().addScaledVector(dir, len1 * 0.52).addScaledVector(bend, node.radius * 0.42);
+        const mid = origin.clone().addScaledVector(dir, len1).addScaledVector(bend, node.radius * 0.32);
 
         dendPos.push(origin.x, origin.y, origin.z, elbow.x, elbow.y, elbow.z);
         dendCol.push(
@@ -496,7 +494,7 @@ export function mountConnectome(container, opts = {}) {
             .clone()
             .add(new THREE.Vector3((rand() - 0.5) * 0.95, (rand() - 0.5) * 0.95, (rand() - 0.5) * 0.95))
             .normalize();
-          const mid2 = mid.clone().addScaledVector(fDir, node.radius * (0.38 + rand() * 0.42) * asym);
+          const mid2 = mid.clone().addScaledVector(fDir, node.radius * (0.44 + rand() * 0.46) * asym);
           dendPos.push(mid.x, mid.y, mid.z, mid2.x, mid2.y, mid2.z);
           dendCol.push(
             IDLE_DENDRITE.r, IDLE_DENDRITE.g, IDLE_DENDRITE.b,
@@ -508,7 +506,7 @@ export function mountConnectome(container, opts = {}) {
             .clone()
             .add(new THREE.Vector3((rand() - 0.5) * 1.25, (rand() - 0.5) * 1.25, (rand() - 0.5) * 1.25))
             .normalize();
-          const tip = mid2.clone().addScaledVector(tDir, node.radius * (0.24 + rand() * 0.34) * asym);
+          const tip = mid2.clone().addScaledVector(tDir, node.radius * (0.28 + rand() * 0.34) * asym);
           dendPos.push(mid2.x, mid2.y, mid2.z, tip.x, tip.y, tip.z);
           dendCol.push(
             IDLE_DENDRITE.r * 0.72, IDLE_DENDRITE.g * 0.72, IDLE_DENDRITE.b * 0.72,
@@ -587,8 +585,9 @@ export function mountConnectome(container, opts = {}) {
 
       for (let s = 0; s < strandCount; s++) {
         const phase = (s / strandCount) * Math.PI * 2;
-        const amp = 0.11 + (s % 3) * 0.085;
-        const arch = 0.38 + (s % 4) * 0.19;
+        // Scale curve width & braid amplitude proportionally to edgeLen so bundles stay sweeping & organic at any spread
+        const amp = Math.max(0.11, Math.min(0.44, edgeLen * (0.024 + (s % 3) * 0.017)));
+        const arch = Math.max(0.38, Math.min(1.55, edgeLen * (0.092 + (s % 4) * 0.044)));
         const c1 = midC1.clone().addScaledVector(perp1, Math.cos(phase) * arch).addScaledVector(perp2, Math.sin(phase) * arch);
         const c2 = midC2.clone().addScaledVector(perp1, Math.cos(phase + 1.5) * arch).addScaledVector(perp2, Math.sin(phase + 1.5) * arch);
         const baseCurve = new THREE.CubicBezierCurve3(pA, c1, c2, pB);
@@ -675,11 +674,11 @@ export function mountConnectome(container, opts = {}) {
       const varCloud = new THREE.Points(
         varGeo,
         new THREE.PointsMaterial({
-          size: 0.28,
+          size: 0.17,
           map: glowTexture,
           vertexColors: true,
           transparent: true,
-          opacity: 0.92,
+          opacity: 0.85,
           alphaTest: 0.01,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
@@ -696,12 +695,10 @@ export function mountConnectome(container, opts = {}) {
     const boutonCloud = new THREE.Points(
       boutonGeo,
       new THREE.PointsMaterial({
-        size: 0.19,
-        map: glowTexture,
+        size: 0.115,
         vertexColors: true,
         transparent: true,
         opacity: 0.92,
-        alphaTest: 0.01,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
@@ -729,7 +726,7 @@ export function mountConnectome(container, opts = {}) {
       geo.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
       const mat = new THREE.PointsMaterial({
         color: node.core ? node.color.clone() : node.color.clone().lerp(IDLE_DENDRITE, 0.35),
-        size: node.core ? 0.16 : 0.125,
+        size: node.core ? 0.145 : 0.11,
         transparent: true,
         opacity: 0.96,
         blending: THREE.AdditiveBlending,
@@ -740,27 +737,28 @@ export function mountConnectome(container, opts = {}) {
       pts.renderOrder = 6;
       worldGroup.add(pts);
 
-      // Subtle resting corona that blooms dramatically only during TX/RX ignition
+      // Zero-rest corona: invisible at rest, blooms briefly on peak TX/RX ignition
       const haloMat = new THREE.SpriteMaterial({
         map: glowTexture,
         color: node.color.clone(),
         transparent: true,
-        opacity: node.core ? 0.14 : 0.08,
+        opacity: 0.0,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const halo = new THREE.Sprite(haloMat);
       halo.position.set(...node.pos);
-      const baseHaloScale = node.radius * (node.core ? 2.4 : 2.0);
+      const baseHaloScale = node.radius * (node.core ? 2.1 : 1.7);
       halo.scale.set(baseHaloScale, baseHaloScale, 1);
       halo.renderOrder = 5;
       worldGroup.add(halo);
 
+      // Wireframe cage: hidden at rest (no geometric crystal ball look), flares on fire
       const cageGeo = new THREE.WireframeGeometry(new THREE.OctahedronGeometry(node.radius * 0.92, 1));
       const cageMat = new THREE.LineBasicMaterial({
         color: IDLE_DENDRITE.clone(),
         transparent: true,
-        opacity: 0.18,
+        opacity: 0.0,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
@@ -1373,18 +1371,19 @@ export function mountConnectome(container, opts = {}) {
           tmpCol.lerp(WHITE_HOT, (fireLevel - 0.35) * 1.15);
         }
         sm.mat.color.copy(tmpCol).multiplyScalar(focusDim);
-        sm.mat.size = (node.core ? 0.16 : 0.125) * (1.0 + fireLevel * 0.55);
+        sm.mat.size = (node.core ? 0.145 : 0.11) * (1.0 + fireLevel * 0.55);
 
-        // Ignition-only plasma corona: crisp & restrained at rest, supernova on fire
+        // Zero-rest plasma corona: completely invisible at rest, subtle ignition bloom on peak fire
         sm.haloMat.color.copy(stageCol);
-        if (fireLevel > 0.4) sm.haloMat.color.lerp(WHITE_HOT, (fireLevel - 0.4) * 1.05);
-        sm.haloMat.opacity = Math.min(0.88, ((node.core ? 0.14 : 0.08) + fireLevel * 0.74) * focusDim);
-        const haloSc = sm.baseHaloScale * (1.0 + wave * 0.06 + fireLevel * 1.15);
+        if (fireLevel > 0.45) sm.haloMat.color.lerp(WHITE_HOT, (fireLevel - 0.45) * 0.95);
+        sm.haloMat.opacity = fireLevel > 0.35 ? Math.min(0.65, (fireLevel - 0.35) * 0.95) * focusDim : 0.0;
+        const haloSc = sm.baseHaloScale * (1.0 + fireLevel * 1.15);
         sm.halo.scale.set(haloSc, haloSc, 1);
 
-        sm.cageMat.color.copy(IDLE_DENDRITE).lerp(stageCol, Math.min(1, 0.22 + fireLevel * 0.78));
+        // Wireframe cage: completely invisible at rest, brief flare on strong firing
+        sm.cageMat.color.copy(IDLE_DENDRITE).lerp(stageCol, Math.min(1, 0.25 + fireLevel * 0.75));
         if (fireLevel > 0.5) sm.cageMat.color.lerp(WHITE_HOT, (fireLevel - 0.5) * 0.8);
-        sm.cageMat.opacity = Math.min(0.95, ((st.status === 'offline' ? 0.06 : 0.16) + fireLevel * 0.78) * focusDim);
+        sm.cageMat.opacity = fireLevel > 0.25 ? Math.min(0.75, (fireLevel - 0.25) * 0.95) * focusDim : 0.0;
 
         const ar = arborRanges[id];
         if (ar) {

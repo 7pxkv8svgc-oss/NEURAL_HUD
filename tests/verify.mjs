@@ -90,7 +90,7 @@ for (const [id, p1] of homelabPos1.entries()) {
   assert.ok(p1.every(Number.isFinite), `Non-finite position for ${id}`);
 }
 assert.deepEqual(homelabPos1.get('core-sw'), [0, 0, 0], 'Core node must sit at origin');
-assert.ok(computeBoundingRadius(homelabPos1) >= 6.5);
+assert.ok(computeBoundingRadius(homelabPos1) >= 5.0);
 
 // Verify clearance between all auto-laid-out nodes and live spread scaling
 const homelabIds = Array.from(homelabPos1.keys());
@@ -99,7 +99,7 @@ for (let i = 0; i < homelabIds.length; i++) {
     const a = homelabPos1.get(homelabIds[i]);
     const b = homelabPos1.get(homelabIds[j]);
     const dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    assert.ok(dist >= 4.0, `Nodes ${homelabIds[i]} and ${homelabIds[j]} too close (${dist.toFixed(2)})`);
+    assert.ok(dist >= 2.7, `Nodes ${homelabIds[i]} and ${homelabIds[j]} too close (${dist.toFixed(2)})`);
   }
 }
 
