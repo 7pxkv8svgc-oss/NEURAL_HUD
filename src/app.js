@@ -4,7 +4,7 @@
  * and pluggable transports (demo presets, SSE, WebSocket).
  */
 
-import { mountConnectome } from './connectome.js?v=5';
+import { mountConnectome } from './connectome.js?v=6';
 import { createDemoAdapter, createSSEAdapter, createWebSocketAdapter } from './transport.js';
 
 const MAX_TAPE_ROWS = 40;
@@ -16,7 +16,7 @@ const sourceSelect = document.getElementById('source-select');
 const endpointBar = document.getElementById('endpoint-bar');
 const endpointInput = document.getElementById('endpoint-input');
 const btnConnect = document.getElementById('btn-connect');
-const modeButtons = document.querySelectorAll('[data-mode-btn]');
+const modeSelect = document.getElementById('mode-select');
 const btnStream = document.getElementById('btn-stream');
 const flowControl = document.querySelector('.flow-control');
 const streamSlider = document.getElementById('stream-slider');
@@ -251,21 +251,19 @@ function syncStreamUi(on) {
   if (flowControl) flowControl.classList.toggle('disabled', !on);
 }
 
-function applyVisualMode(mode, { quietStreamOnDendritic = false } = {}) {
-  const actual = engine.setVisualMode(mode);
-  modeButtons.forEach((btn) => {
-    btn.classList.toggle('active', btn.getAttribute('data-mode-btn') === actual);
-  });
-  if (quietStreamOnDendritic && actual === 'dendritic') {
-    const on = engine.setStreamEnabled(false);
+function applyVisualMode(mode, { syncDefaultStream = true } = {}) {
+  const normalized = mode === 'dendritic' || mode === 'neural' || mode === 'cosmic' ? mode : 'cosmic';
+  engine.setVisualMode(normalized === 'cosmic' ? 'cosmic' : 'dendritic');
+  modeSelect.value = normalized;
+  if (syncDefaultStream) {
+    const wantStream = normalized !== 'dendritic';
+    const on = engine.setStreamEnabled(wantStream);
     syncStreamUi(on);
   }
 }
 
-modeButtons.forEach((btn) => {
-  btn.addEventListener('click', () => {
-    applyVisualMode(btn.getAttribute('data-mode-btn'), { quietStreamOnDendritic: true });
-  });
+modeSelect.addEventListener('change', () => {
+  applyVisualMode(modeSelect.value, { syncDefaultStream: true });
 });
 
 btnStream.addEventListener('click', () => {
@@ -303,17 +301,21 @@ document.querySelectorAll('[data-theme-btn]').forEach((btn) => {
   });
 });
 
-// Boot from query parameters (?sse=..., ?ws=..., ?preset=..., ?mode=dendritic|cosmic, ?stream=0|1, ?flow=0..1)
+// Boot from query parameters (?sse=..., ?ws=..., ?preset=..., ?mode=dendritic|neural|cosmic, ?stream=0|1, ?flow=0..1)
 const params = new URLSearchParams(window.location.search);
-if (params.get('mode') === 'dendritic' || params.get('cosmic') === '0' || params.get('cosmic') === 'false') {
-  applyVisualMode('dendritic', { quietStreamOnDendritic: params.get('stream') !== '1' && params.get('stream') !== 'true' });
-} else if (params.get('mode') === 'cosmic') {
-  applyVisualMode('cosmic');
+const requestedMode = params.get('mode');
+const explicitStream = params.get('stream');
+if (requestedMode === 'dendritic' || requestedMode === 'neural' || requestedMode === 'cosmic') {
+  applyVisualMode(requestedMode, { syncDefaultStream: explicitStream === null });
+} else if (params.get('cosmic') === '0' || params.get('cosmic') === 'false') {
+  applyVisualMode('dendritic', { syncDefaultStream: explicitStream === null });
+} else {
+  applyVisualMode('cosmic', { syncDefaultStream: explicitStream === null });
 }
-if (params.get('stream') === '0' || params.get('stream') === 'false') {
+if (explicitStream === '0' || explicitStream === 'false') {
   engine.setStreamEnabled(false);
   syncStreamUi(false);
-} else if (params.get('stream') === '1' || params.get('stream') === 'true') {
+} else if (explicitStream === '1' || explicitStream === 'true') {
   engine.setStreamEnabled(true);
   syncStreamUi(true);
 }

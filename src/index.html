@@ -26,10 +26,11 @@
         <button id="btn-connect" type="button">Connect</button>
       </span>
 
-      <div class="mode-switcher" role="group" aria-label="Visual mode">
-        <button type="button" data-mode-btn="dendritic" title="Original clean Dendritic Connectome look">Dendritic</button>
-        <button type="button" data-mode-btn="cosmic" class="active" title="Large-scale Cosmic Web mashup">Cosmic</button>
-      </div>
+      <select id="mode-select" aria-label="Visual mode" title="Select visual mode">
+        <option value="dendritic">Mode: Dendritic Connectome</option>
+        <option value="neural">Mode: Neural Stream</option>
+        <option value="cosmic" selected>Mode: Cosmic Web</option>
+      </select>
       <button id="btn-stream" type="button" class="active" title="Toggle continuous TX/RX filament particle stream">Stream</button>
       <span class="flow-control" title="Adjust TX/RX particle stream brightness and intensity">
         <label for="stream-slider">FLOW</label>
@@ -104,6 +105,6 @@
     </aside>
   </main>
 
-  <script type="module" src="./app.js?v=5"></script>
+  <script type="module" src="./app.js?v=6"></script>
 </body>
 </html>

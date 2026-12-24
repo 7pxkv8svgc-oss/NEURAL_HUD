@@ -1,6 +1,6 @@
 # 3D Neuronal Connectome HUD
 
-**Live Demo:** [https://7pxkv8svgc-oss.github.io/NEURAL_HUD/](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/) · [Homelab LAN](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/?preset=homelab) · [Microservices](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/?preset=microservices)
+**Live Demo:** [https://7pxkv8svgc-oss.github.io/NEURAL_HUD/](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/) · [Dendritic](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/?mode=dendritic) · [Neural Stream](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/?mode=neural) · [Cosmic Web](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/?mode=cosmic)
 
 A standalone, open-source, domain-agnostic **3D Neuronal Connectome HUD** built with vendored Three.js (zero build step, zero external CDNs, zero WebGL post-processing bloom passes).
 
@@ -16,7 +16,7 @@ Feed it any graph of nodes, edges, telemetry states, and event paths to visualiz
 - **High-impact WebGL visual engine (`src/connectome.js`)**:
   - 3-generation fractal dendritic arbors with terminal synaptic bouton clouds & radial outward lightning waves
   - Multi-strand helically braided axon bundles with 4.5s plasma afterglow & traveling white-hot depolarization wavefronts
-  - **Visual Mode Switcher (`DENDRITIC | COSMIC`)** — Flip cleanly between the original **Dendritic Connectome** baseline (pure filament wavefronts + geodesic shell) and the **Cosmic Web** large-scale structure mashup (dark-matter filaments, carved cosmic voids, and golden supercluster halos)
+  - **3-Mode Visual Switcher Dropdown (`Dendritic Connectome`, `Neural Stream`, `Cosmic Web`)** — Switch cleanly between the original **Dendritic Connectome** baseline (pure filament wavefronts + geodesic shell), **Neural Stream** (neuronal connectome with continuous TX/RX filament flow), and the **Cosmic Web** large-scale structure mashup (dark-matter filaments, carved cosmic voids, and golden supercluster halos)
   - Toggleable continuous **TX/RX filament particle stream** gliding along axon strands with distinct TX (`#00f0ff` cyan) and RX (`#ff4fd8` magenta) colors and a live **FLOW** brightness/intensity slider (`0%–100%`)
   - Bounded 2,000-particle flying swarm with 10-point white-hot comet tails
   - TX/RX node firing reactions: swell, spin boost, white-hot core ignition, spinning wireframe energy cage, orthogonal 3-plane 3D shockwave triads, radial discharge sparks, and projected `[TX]`/`[RX]` callout pins
@@ -64,7 +64,7 @@ curl -X POST http://127.0.0.1:8080/event \
 
 - `?preset=homelab` — Start on Homelab LAN demo (default)
 - `?preset=microservices` — Start on Microservices demo
-- `?mode=dendritic` — Start in the original clean Dendritic Connectome mode (or `?mode=cosmic`)
+- `?mode=dendritic|neural|cosmic` — Start in `Dendritic Connectome`, `Neural Stream`, or `Cosmic Web` mode
 - `?stream=0` — Start with the continuous TX/RX filament stream disabled
 - `?flow=0.75` — Set initial TX/RX filament stream brightness/intensity (`0`–`1`)
 - `?sse=http://host:port/events` — Connect directly to an SSE stream
