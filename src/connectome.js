@@ -19,12 +19,18 @@
 import * as THREE from './vendor/three.module.min.js';
 import { mulberry32, resolveNodePositions, computeBoundingRadius } from './layout.js';
 
-const BG_VOID = 0x03050a;
+const BG_VOID = new THREE.Color(0x03050a);
+const BG_DENDRITIC = new THREE.Color(0x0f172a);
 const IDLE_TISSUE = new THREE.Color(0x162542);
+const DENDRITIC_TISSUE = new THREE.Color(0x3a5582);
+const DENDRITIC_NODE = new THREE.Color(0x60a5fa);
+const DENDRITIC_CORE = new THREE.Color(0xf43f5e);
+const DENDRITIC_WARN = new THREE.Color(0xf59e0b);
 const COSMIC_TISSUE = new THREE.Color(0x1f3f7a);
 const COSMIC_CORE = new THREE.Color(0xffcf82);
 const CORTEX_LATTICE = new THREE.Color(0x13264a);
 const BOUTON_IDLE = new THREE.Color(0x2d4e85);
+const DENDRITIC_BOUTON = new THREE.Color(0x6b93c9);
 const COSMIC_BOUTON = new THREE.Color(0xffb85c);
 const WHITE_HOT = new THREE.Color(0xffffff);
 const STREAM_TX_COLOR = new THREE.Color(0x00f0ff);
@@ -82,8 +88,8 @@ export function mountConnectome(container, opts = {}) {
   let height = container.clientHeight || 560;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(BG_VOID);
-  scene.fog = new THREE.FogExp2(BG_VOID, 0.024);
+  scene.background = BG_VOID.clone();
+  scene.fog = new THREE.FogExp2(BG_VOID.getHex(), 0.024);
 
   let defaultCam = { radius: 13.4, theta: 0.16, phi: 1.18 };
   const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 180);
@@ -91,7 +97,10 @@ export function mountConnectome(container, opts = {}) {
   let camTheta = defaultCam.theta;
   let camPhi = defaultCam.phi;
   let autoOrbit = opts.autoOrbit !== false;
-  let visualMode = opts.visualMode === 'dendritic' || opts.cosmicEnabled === false ? 'dendritic' : 'cosmic';
+  let visualMode =
+    opts.visualMode === 'dendritic' || opts.visualMode === 'neural' || opts.visualMode === 'cosmic'
+      ? opts.visualMode
+      : (opts.cosmicEnabled === false ? 'neural' : 'cosmic');
   let cosmicEnabled = visualMode === 'cosmic';
   let streamEnabled = opts.streamEnabled !== false;
   let streamIntensity = Number.isFinite(opts.streamIntensity)
@@ -149,6 +158,8 @@ export function mountConnectome(container, opts = {}) {
   let segParams = [];
   let colAttr = null;
   let boutonColAttr = null;
+  let neuralMat = null;
+  let boutonMat = null;
   let cortexLines = null;
   let cortexMat = null;
   let starField = null;
@@ -250,6 +261,8 @@ export function mountConnectome(container, opts = {}) {
     arborRanges = {};
     tractRanges = {};
     segParams = [];
+    neuralMat = null;
+    boutonMat = null;
     nodeMap = new Map();
     edgeList = [];
     gyroGroup = null;
@@ -512,33 +525,29 @@ export function mountConnectome(container, opts = {}) {
     lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segPositions), 3));
     colAttr = new THREE.BufferAttribute(new Float32Array(segColors), 3);
     lineGeo.setAttribute('color', colAttr);
-    const neuralMesh = new THREE.LineSegments(
-      lineGeo,
-      new THREE.LineBasicMaterial({
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.92,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
+    neuralMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const neuralMesh = new THREE.LineSegments(lineGeo, neuralMat);
     worldGroup.add(neuralMesh);
 
     const boutonGeo = new THREE.BufferGeometry();
     boutonGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(boutonPositions), 3));
     boutonColAttr = new THREE.BufferAttribute(new Float32Array(boutonColors), 3);
     boutonGeo.setAttribute('color', boutonColAttr);
-    const boutonCloud = new THREE.Points(
-      boutonGeo,
-      new THREE.PointsMaterial({
-        size: 0.115,
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.92,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
+    boutonMat = new THREE.PointsMaterial({
+      size: 0.115,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const boutonCloud = new THREE.Points(boutonGeo, boutonMat);
     boutonCloud.renderOrder = 3;
     worldGroup.add(boutonCloud);
 
@@ -1220,19 +1229,42 @@ export function mountConnectome(container, opts = {}) {
     for (const sm of Object.values(somaMeshes)) {
       clusterHeat += Math.max(sm.rxFlash, sm.txFlash);
     }
+    const isDendritic = visualMode === 'dendritic';
+    const isCosmic = visualMode === 'cosmic';
+
+    // Mode-specific backdrop, atmosphere, and framing layers
+    const targetBg = isDendritic ? BG_DENDRITIC : BG_VOID;
+    scene.background.copy(targetBg);
+    scene.fog.color.copy(targetBg);
+    scene.fog.density = isDendritic ? 0.014 : 0.024;
+
+    if (neuralMat) {
+      neuralMat.opacity = isDendritic ? 0.54 : 0.92;
+    }
+    if (boutonMat) {
+      boutonMat.size = isDendritic ? 0.095 : 0.115;
+      boutonMat.opacity = isDendritic ? 0.84 : 0.92;
+    }
+
     if (cortexLines && cortexMat) {
-      cortexLines.visible = !cosmicEnabled;
+      cortexLines.visible = visualMode === 'neural';
       cortexLines.rotation.y += dt * (0.03 + clusterHeat * 0.025);
       cortexMat.opacity = Math.min(0.42, 0.14 + clusterHeat * 0.06);
     }
     if (cosmicGroup) {
-      cosmicGroup.visible = cosmicEnabled;
+      cosmicGroup.visible = isCosmic;
     }
     if (starField) {
+      starField.visible = !isDendritic;
       starField.rotation.y -= dt * 0.016;
     }
 
     if (gyroGroup && gyroPlasma && gyroRing1 && gyroRing2 && gyroRate) {
+      const gyroOp = isDendritic ? 0.34 : 0.85;
+      gyroPlasma.material.opacity = gyroOp;
+      gyroRing1.material.opacity = gyroOp;
+      gyroRing2.material.opacity = gyroOp;
+      gyroRate.material.opacity = gyroOp;
       gyroPlasma.rotation.y -= dt * (1.2 + clusterHeat * 1.4 + coreMetrics.rate * 0.08);
       gyroPlasma.rotation.z += dt * (0.8 + clusterHeat * 0.9);
       gyroRing1.rotation.y += dt * (0.65 + coreMetrics.ring1 * 2.2 + clusterHeat * 0.6);
@@ -1242,8 +1274,8 @@ export function mountConnectome(container, opts = {}) {
     }
 
     // Update braided axon tracts (4.5s plasma afterglow + white-hot wavefronts)
-    const restTissue = cosmicEnabled ? COSMIC_TISSUE : IDLE_TISSUE;
-    const restBouton = cosmicEnabled ? COSMIC_BOUTON : BOUTON_IDLE;
+    const restTissue = isDendritic ? DENDRITIC_TISSUE : (isCosmic ? COSMIC_TISSUE : IDLE_TISSUE);
+    const restBouton = isDendritic ? DENDRITIC_BOUTON : (isCosmic ? COSMIC_BOUTON : BOUTON_IDLE);
     if (colAttr && boutonColAttr) {
       const colArr = colAttr.array;
       const edgeDecay = Math.exp(-dt / 4.5);
@@ -1334,16 +1366,21 @@ export function mountConnectome(container, opts = {}) {
             : (st.status === 'err' || st.mem >= 0.92 || (st.temp != null && st.temp >= 80))
             ? SIGNAL_PALETTE.crimson
             : (st.status === 'warn' || st.mem >= 0.85 || (st.temp != null && st.temp >= 75))
-            ? SIGNAL_PALETTE.amber
-            : (cosmicEnabled && fireLevel < 0.25 ? COSMIC_CORE : sm.flashColor);
+            ? (isDendritic ? DENDRITIC_WARN : SIGNAL_PALETTE.amber)
+            : isDendritic
+            ? (node.core ? DENDRITIC_CORE : (fireLevel > 0.3 ? sm.flashColor : DENDRITIC_NODE))
+            : (isCosmic && fireLevel < 0.25 ? COSMIC_CORE : sm.flashColor);
 
-        tmpCol.copy(restTissue).lerp(stageCol, Math.min(1, st.status === 'offline' ? 0.15 : (0.45 + flare * 0.55)));
+        tmpCol.copy(restTissue).lerp(stageCol, Math.min(1, st.status === 'offline' ? 0.15 : (isDendritic ? (0.55 + flare * 0.35) : (0.45 + flare * 0.55))));
         if (fireLevel > 0.35 && st.status !== 'offline') {
-          tmpCol.lerp(WHITE_HOT, (fireLevel - 0.35) * 1.15);
+          tmpCol.lerp(WHITE_HOT, (fireLevel - 0.35) * (isDendritic ? 0.65 : 1.15));
         }
         sm.mat.color.copy(tmpCol);
-        sm.mat.size = (node.core ? 0.145 : 0.11) * (1.0 + fireLevel * 0.55);
+        sm.mat.size = isDendritic
+          ? (node.core ? 0.105 : 0.082) * (1.0 + fireLevel * 0.25)
+          : (node.core ? 0.145 : 0.11) * (1.0 + fireLevel * 0.55);
 
+        sm.cage.visible = !isDendritic;
         sm.cageMat.color.copy(restTissue).lerp(stageCol, Math.min(1, 0.25 + fireLevel * 0.75));
         if (fireLevel > 0.5) sm.cageMat.color.lerp(WHITE_HOT, (fireLevel - 0.5) * 0.8);
         sm.cageMat.opacity = Math.min(0.95, (st.status === 'offline' ? 0.08 : 0.18) + fireLevel * 0.78);
@@ -1470,7 +1507,7 @@ export function mountConnectome(container, opts = {}) {
         sw.mesh.visible = false;
         continue;
       }
-      sw.mesh.visible = true;
+      sw.mesh.visible = !isDendritic;
       if (sw.elapsed >= sw.duration) {
         scene.remove(sw.mesh);
         sw.mesh.geometry.dispose();
@@ -1559,19 +1596,19 @@ export function mountConnectome(container, opts = {}) {
     },
     toggleCosmic() {
       cosmicEnabled = !cosmicEnabled;
-      visualMode = cosmicEnabled ? 'cosmic' : 'dendritic';
+      visualMode = cosmicEnabled ? 'cosmic' : 'neural';
       return cosmicEnabled;
     },
     setCosmicEnabled(enabled) {
       cosmicEnabled = Boolean(enabled);
-      visualMode = cosmicEnabled ? 'cosmic' : 'dendritic';
+      visualMode = cosmicEnabled ? 'cosmic' : 'neural';
       return cosmicEnabled;
     },
     getCosmicEnabled() {
       return cosmicEnabled;
     },
     setVisualMode(mode) {
-      const next = mode === 'dendritic' ? 'dendritic' : 'cosmic';
+      const next = mode === 'dendritic' || mode === 'neural' || mode === 'cosmic' ? mode : 'cosmic';
       visualMode = next;
       cosmicEnabled = next === 'cosmic';
       return visualMode;

@@ -1,6 +1,6 @@
 # 3D Neuronal Connectome HUD
 
-**Live Demo:** [https://7pxkv8svgc-oss.github.io/NEURAL_HUD/](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/) · [Dendritic](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/?mode=dendritic) · [Neural Stream](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/?mode=neural) · [Cosmic Web](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/?mode=cosmic)
+**Live Demo:** [https://7pxkv8svgc-oss.github.io/NEURAL_HUD/](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/) · [Dendritic (v3)](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/?mode=dendritic) · [Neural Overdrive](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/?mode=neural) · [Cosmic Web](https://7pxkv8svgc-oss.github.io/NEURAL_HUD/?mode=cosmic)
 
 A standalone, open-source, domain-agnostic **3D Neuronal Connectome HUD** built with vendored Three.js (zero build step, zero external CDNs, zero WebGL post-processing bloom passes).
 
@@ -16,7 +16,7 @@ Feed it any graph of nodes, edges, telemetry states, and event paths to visualiz
 - **High-impact WebGL visual engine (`src/connectome.js`)**:
   - 3-generation fractal dendritic arbors with terminal synaptic bouton clouds & radial outward lightning waves
   - Multi-strand helically braided axon bundles with 4.5s plasma afterglow & traveling white-hot depolarization wavefronts
-  - **3-Mode Visual Switcher Dropdown (`Dendritic Connectome`, `Neural Stream`, `Cosmic Web`)** — Switch cleanly between the original **Dendritic Connectome** baseline (pure filament wavefronts + geodesic shell), **Neural Stream** (neuronal connectome with continuous TX/RX filament flow), and the **Cosmic Web** large-scale structure mashup (dark-matter filaments, carved cosmic voids, and golden supercluster halos)
+  - **3-Mode Visual Switcher Dropdown (`Dendritic Connectome (v3)`, `Neural Overdrive`, `Cosmic Web`)** — Switch cleanly between the minimalist midnight-slate (`#0f172a`) **Dendritic Connectome (v3)** look (hairline filaments, crisp square boutons, zero background clutter/cages), **Neural Overdrive** (pitch-black void, starfield, geodesic shell, shockwaves, TX/RX filament stream), and **Cosmic Web** (dark-matter filaments, carved cosmic voids, and golden supercluster halos)
   - Toggleable continuous **TX/RX filament particle stream** gliding along axon strands with distinct TX (`#00f0ff` cyan) and RX (`#ff4fd8` magenta) colors and a live **FLOW** brightness/intensity slider (`0%–100%`)
   - Bounded 2,000-particle flying swarm with 10-point white-hot comet tails
   - TX/RX node firing reactions: swell, spin boost, white-hot core ignition, spinning wireframe energy cage, orthogonal 3-plane 3D shockwave triads, radial discharge sparks, and projected `[TX]`/`[RX]` callout pins

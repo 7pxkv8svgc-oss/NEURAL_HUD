@@ -287,6 +287,10 @@ nav.hud-nav button.active {
   overflow: hidden;
 }
 
+#stage-col.mode-dendritic {
+  background: #0f172a;
+}
+
 #canvas-wrap {
   position: relative;
   flex: 1;

@@ -4,12 +4,13 @@
  * and pluggable transports (demo presets, SSE, WebSocket).
  */
 
-import { mountConnectome } from './connectome.js?v=6';
+import { mountConnectome } from './connectome.js?v=7';
 import { createDemoAdapter, createSSEAdapter, createWebSocketAdapter } from './transport.js';
 
 const MAX_TAPE_ROWS = 40;
 
 const canvasWrap = document.getElementById('canvas-wrap');
+const stageCol = document.getElementById('stage-col');
 const desk = document.getElementById('desk');
 const connStatus = document.getElementById('conn-status');
 const sourceSelect = document.getElementById('source-select');
@@ -253,8 +254,9 @@ function syncStreamUi(on) {
 
 function applyVisualMode(mode, { syncDefaultStream = true } = {}) {
   const normalized = mode === 'dendritic' || mode === 'neural' || mode === 'cosmic' ? mode : 'cosmic';
-  engine.setVisualMode(normalized === 'cosmic' ? 'cosmic' : 'dendritic');
+  engine.setVisualMode(normalized);
   modeSelect.value = normalized;
+  if (stageCol) stageCol.classList.toggle('mode-dendritic', normalized === 'dendritic');
   if (syncDefaultStream) {
     const wantStream = normalized !== 'dendritic';
     const on = engine.setStreamEnabled(wantStream);
