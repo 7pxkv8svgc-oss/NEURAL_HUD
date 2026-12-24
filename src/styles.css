@@ -231,15 +231,17 @@ nav.hud-nav button.active {
   text-align: right;
 }
 
-/* 3-Theme Switcher */
-.theme-switcher {
+/* 3-Theme Switcher & Visual Mode Switcher */
+.theme-switcher,
+.mode-switcher {
   display: inline-flex;
   border: 1px solid var(--border);
   border-radius: 2px;
   overflow: hidden;
 }
 
-.theme-switcher button {
+.theme-switcher button,
+.mode-switcher button {
   background: var(--bg0);
   color: var(--ink1);
   border: 0;
@@ -253,11 +255,13 @@ nav.hud-nav button.active {
   cursor: pointer;
 }
 
-.theme-switcher button:last-child {
+.theme-switcher button:last-child,
+.mode-switcher button:last-child {
   border-right: 0;
 }
 
-.theme-switcher button.active {
+.theme-switcher button.active,
+.mode-switcher button.active {
   background: var(--accent);
   color: var(--bg0);
 }

@@ -91,7 +91,8 @@ export function mountConnectome(container, opts = {}) {
   let camTheta = defaultCam.theta;
   let camPhi = defaultCam.phi;
   let autoOrbit = opts.autoOrbit !== false;
-  let cosmicEnabled = opts.cosmicEnabled !== false;
+  let visualMode = opts.visualMode === 'dendritic' || opts.cosmicEnabled === false ? 'dendritic' : 'cosmic';
+  let cosmicEnabled = visualMode === 'cosmic';
   let streamEnabled = opts.streamEnabled !== false;
   let streamIntensity = Number.isFinite(opts.streamIntensity)
     ? Math.max(0, Math.min(1.0, opts.streamIntensity))
@@ -1558,14 +1559,25 @@ export function mountConnectome(container, opts = {}) {
     },
     toggleCosmic() {
       cosmicEnabled = !cosmicEnabled;
+      visualMode = cosmicEnabled ? 'cosmic' : 'dendritic';
       return cosmicEnabled;
     },
     setCosmicEnabled(enabled) {
       cosmicEnabled = Boolean(enabled);
+      visualMode = cosmicEnabled ? 'cosmic' : 'dendritic';
       return cosmicEnabled;
     },
     getCosmicEnabled() {
       return cosmicEnabled;
+    },
+    setVisualMode(mode) {
+      const next = mode === 'dendritic' ? 'dendritic' : 'cosmic';
+      visualMode = next;
+      cosmicEnabled = next === 'cosmic';
+      return visualMode;
+    },
+    getVisualMode() {
+      return visualMode;
     },
     setStreamEnabled(enabled) {
       streamEnabled = Boolean(enabled);
