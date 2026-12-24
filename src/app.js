@@ -4,7 +4,7 @@
  * and pluggable transports (demo presets, SSE, WebSocket).
  */
 
-import { mountConnectome } from './connectome.js?v=7';
+import { mountConnectome } from './connectome.js?v=8';
 import { createDemoAdapter, createSSEAdapter, createWebSocketAdapter } from './transport.js';
 
 const MAX_TAPE_ROWS = 40;
@@ -156,7 +156,7 @@ function appendTapeEvent(ev) {
       const lat = item.latency_ms != null ? Math.round(item.latency_ms) : '—';
       const kindCls = item.kind === 'crimson' ? 'b-err' : (item.kind === 'amber' ? 'b-warn' : 'b-info');
       return `
-        <tr>
+        <tr data-event-idx="${idx}">
           <td>${escapeHtml(formatTime(item.ts))}</td>
           <td>${label}<span class="badge ${kindCls}">${escapeHtml(pathText)}</span></td>
           <td>${escapeHtml(lat)}</td>
@@ -165,6 +165,16 @@ function appendTapeEvent(ev) {
       `;
     })
     .join('');
+
+  tapeBody.querySelectorAll('[data-event-idx]').forEach((row) => {
+    const evObj = eventHistory[Number(row.getAttribute('data-event-idx'))];
+    row.addEventListener('mouseenter', () => {
+      if (evObj) engine.highlightEvent(evObj);
+    });
+    row.addEventListener('mouseleave', () => {
+      engine.clearHighlight();
+    });
+  });
 
   tapeBody.querySelectorAll('[data-replay-idx]').forEach((btn) => {
     btn.addEventListener('click', () => {

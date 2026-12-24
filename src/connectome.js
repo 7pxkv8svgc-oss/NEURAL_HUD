@@ -22,15 +22,19 @@ import { mulberry32, resolveNodePositions, computeBoundingRadius } from './layou
 const BG_VOID = new THREE.Color(0x03050a);
 const BG_DENDRITIC = new THREE.Color(0x0f172a);
 const IDLE_TISSUE = new THREE.Color(0x162542);
-const DENDRITIC_TISSUE = new THREE.Color(0x3a5582);
-const DENDRITIC_NODE = new THREE.Color(0x60a5fa);
-const DENDRITIC_CORE = new THREE.Color(0xf43f5e);
-const DENDRITIC_WARN = new THREE.Color(0xf59e0b);
+const V3_IDLE_TISSUE = new THREE.Color(0x334155);
+const V3_IDLE_HIGHLIGHT = new THREE.Color(0x475569);
+const V3_SIGNAL = {
+  cyan:    new THREE.Color(0x22d3ee),
+  amber:   new THREE.Color(0xf59e0b),
+  crimson: new THREE.Color(0xf43f5e),
+  emerald: new THREE.Color(0x10b981),
+  violet:  new THREE.Color(0xa78bfa),
+};
 const COSMIC_TISSUE = new THREE.Color(0x1f3f7a);
 const COSMIC_CORE = new THREE.Color(0xffcf82);
 const CORTEX_LATTICE = new THREE.Color(0x13264a);
 const BOUTON_IDLE = new THREE.Color(0x2d4e85);
-const DENDRITIC_BOUTON = new THREE.Color(0x6b93c9);
 const COSMIC_BOUTON = new THREE.Color(0xffb85c);
 const WHITE_HOT = new THREE.Color(0xffffff);
 const STREAM_TX_COLOR = new THREE.Color(0x00f0ff);
@@ -158,8 +162,8 @@ export function mountConnectome(container, opts = {}) {
   let segParams = [];
   let colAttr = null;
   let boutonColAttr = null;
-  let neuralMat = null;
-  let boutonMat = null;
+  let neuralMesh = null;
+  let boutonCloud = null;
   let cortexLines = null;
   let cortexMat = null;
   let starField = null;
@@ -175,6 +179,16 @@ export function mountConnectome(container, opts = {}) {
   let streamPosAttr = null;
   let streamColAttr = null;
   let cosmicGroup = null;
+
+  // Authentic v3 Dendritic Connectome layer (36/48-branch 2-gen arbors, 6-strand parallel ribbons, 120-ray horizon ring)
+  let v3Group = null;
+  let v3TissueColAttr = null;
+  let v3ArborRanges = {};
+  let v3TractRanges = {};
+  let v3SomaClouds = {};
+  let v3HorizonRing = null;
+  let v3HorizonColAttr = null;
+  let highlightedTracts = null;
 
   const activePulses = [];
   const activeSparks = [];
@@ -261,8 +275,8 @@ export function mountConnectome(container, opts = {}) {
     arborRanges = {};
     tractRanges = {};
     segParams = [];
-    neuralMat = null;
-    boutonMat = null;
+    neuralMesh = null;
+    boutonCloud = null;
     nodeMap = new Map();
     edgeList = [];
     gyroGroup = null;
@@ -276,6 +290,14 @@ export function mountConnectome(container, opts = {}) {
     streamPosAttr = null;
     streamColAttr = null;
     cosmicGroup = null;
+    v3Group = null;
+    v3TissueColAttr = null;
+    v3ArborRanges = {};
+    v3TractRanges = {};
+    v3SomaClouds = {};
+    v3HorizonRing = null;
+    v3HorizonColAttr = null;
+    highlightedTracts = null;
 
     const topoSeed = Number.isFinite(topo.seed) ? topo.seed : 20260101;
     rand = mulberry32(topoSeed);
@@ -525,29 +547,33 @@ export function mountConnectome(container, opts = {}) {
     lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segPositions), 3));
     colAttr = new THREE.BufferAttribute(new Float32Array(segColors), 3);
     lineGeo.setAttribute('color', colAttr);
-    neuralMat = new THREE.LineBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.92,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const neuralMesh = new THREE.LineSegments(lineGeo, neuralMat);
+    neuralMesh = new THREE.LineSegments(
+      lineGeo,
+      new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
     worldGroup.add(neuralMesh);
 
     const boutonGeo = new THREE.BufferGeometry();
     boutonGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(boutonPositions), 3));
     boutonColAttr = new THREE.BufferAttribute(new Float32Array(boutonColors), 3);
     boutonGeo.setAttribute('color', boutonColAttr);
-    boutonMat = new THREE.PointsMaterial({
-      size: 0.115,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.92,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const boutonCloud = new THREE.Points(boutonGeo, boutonMat);
+    boutonCloud = new THREE.Points(
+      boutonGeo,
+      new THREE.PointsMaterial({
+        size: 0.115,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
     boutonCloud.renderOrder = 3;
     worldGroup.add(boutonCloud);
 
@@ -797,6 +823,167 @@ export function mountConnectome(container, opts = {}) {
     cosmicGroup.visible = cosmicEnabled;
     worldGroup.add(cosmicGroup);
 
+    // 2D. Authentic v3 Dendritic Connectome Layer (exact 36/48 2-gen arbors, 6-strand parallel ribbons, 120-ray horizon ring)
+    v3Group = new THREE.Group();
+    const v3Rand = mulberry32(20261218 ^ topoSeed);
+    const v3Pos = [];
+    const v3Col = [];
+
+    for (const [id, node] of nodeMap.entries()) {
+      const startV = v3Pos.length / 3;
+      const origin = new THREE.Vector3(...node.pos);
+      const branches = node.core ? 48 : 36;
+      for (let b = 0; b < branches; b++) {
+        const u = v3Rand() * 2 - 1;
+        const th = v3Rand() * Math.PI * 2;
+        const r = Math.sqrt(Math.max(0, 1 - u * u));
+        const dir = new THREE.Vector3(r * Math.cos(th), u, r * Math.sin(th));
+        const len1 = node.radius * (0.9 + v3Rand() * 0.75);
+        const mid = origin.clone().addScaledVector(dir, len1);
+        v3Pos.push(origin.x, origin.y, origin.z, mid.x, mid.y, mid.z);
+        v3Col.push(V3_IDLE_TISSUE.r, V3_IDLE_TISSUE.g, V3_IDLE_TISSUE.b, V3_IDLE_TISSUE.r, V3_IDLE_TISSUE.g, V3_IDLE_TISSUE.b);
+
+        const forkDir = dir.clone()
+          .add(new THREE.Vector3((v3Rand() - 0.5) * 0.7, (v3Rand() - 0.5) * 0.7, (v3Rand() - 0.5) * 0.7))
+          .normalize();
+        const tip = mid.clone().addScaledVector(forkDir, node.radius * (0.45 + v3Rand() * 0.55));
+        v3Pos.push(mid.x, mid.y, mid.z, tip.x, tip.y, tip.z);
+        v3Col.push(
+          V3_IDLE_TISSUE.r, V3_IDLE_TISSUE.g, V3_IDLE_TISSUE.b,
+          V3_IDLE_TISSUE.r * 0.6, V3_IDLE_TISSUE.g * 0.6, V3_IDLE_TISSUE.b * 0.6
+        );
+      }
+      v3ArborRanges[id] = { startVertex: startV, count: v3Pos.length / 3 - startV };
+    }
+
+    // 6-strand parallel-sweeping curved axon ribbons
+    const V3_STRANDS = 6;
+    const V3_SEGS = 18;
+    for (const edge of edgeList) {
+      const nodeA = nodeMap.get(edge.from);
+      const nodeB = nodeMap.get(edge.to);
+      if (!nodeA || !nodeB) continue;
+      const startV = v3Pos.length / 3;
+      const pa = new THREE.Vector3(...nodeA.pos);
+      const pb = new THREE.Vector3(...nodeB.pos);
+      const mid = pa.clone().add(pb).multiplyScalar(0.5);
+      const mainLift = new THREE.Vector3(0, 0.85, (v3Rand() - 0.5) * 0.8);
+
+      for (let s = 0; s < V3_STRANDS; s++) {
+        const spread = new THREE.Vector3((v3Rand() - 0.5) * 0.42, (v3Rand() - 0.5) * 0.42, (v3Rand() - 0.5) * 0.42);
+        const c = new THREE.CubicBezierCurve3(
+          pa,
+          pa.clone().lerp(mid, 0.5).add(mainLift).add(spread),
+          pb.clone().lerp(mid, 0.5).add(mainLift).add(spread),
+          pb
+        );
+        const pts = c.getPoints(V3_SEGS);
+        for (let i = 0; i < pts.length - 1; i++) {
+          v3Pos.push(pts[i].x, pts[i].y, pts[i].z, pts[i + 1].x, pts[i + 1].y, pts[i + 1].z);
+          v3Col.push(V3_IDLE_TISSUE.r, V3_IDLE_TISSUE.g, V3_IDLE_TISSUE.b, V3_IDLE_TISSUE.r, V3_IDLE_TISSUE.g, V3_IDLE_TISSUE.b);
+        }
+      }
+      const v3Info = {
+        from: edge.from,
+        to: edge.to,
+        startVertex: startV,
+        count: v3Pos.length / 3 - startV,
+        decayUntil: 0,
+        decayMs: 85000,
+        color: V3_SIGNAL.cyan.clone(),
+      };
+      v3TractRanges[`${edge.from}->${edge.to}`] = v3Info;
+      if (!v3TractRanges[`${edge.to}->${edge.from}`]) {
+        v3TractRanges[`${edge.to}->${edge.from}`] = v3Info;
+      }
+    }
+
+    const v3TissueGeo = new THREE.BufferGeometry();
+    v3TissueGeo.setAttribute('position', new THREE.Float32BufferAttribute(v3Pos, 3));
+    v3TissueColAttr = new THREE.Float32BufferAttribute(v3Col, 3);
+    v3TissueGeo.setAttribute('color', v3TissueColAttr);
+    const v3TissueLines = new THREE.LineSegments(
+      v3TissueGeo,
+      new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    v3Group.add(v3TissueLines);
+
+    // 120-ray Radial Horizon Ring around core node (if any)
+    if (coreNodeId && nodeMap.has(coreNodeId)) {
+      const cNode = nodeMap.get(coreNodeId);
+      const KV_RAYS = 120;
+      const kvPos = new Float32Array(KV_RAYS * 2 * 3);
+      const kvCol = new Float32Array(KV_RAYS * 2 * 3);
+      const rScale = Math.max(0.8, cNode.radius / 0.95);
+      for (let i = 0; i < KV_RAYS; i++) {
+        const ang = (i / KV_RAYS) * Math.PI * 2;
+        const r0 = 1.28 * rScale;
+        const r1 = (1.62 + (i % 3 === 0 ? 0.14 : 0.0)) * rScale;
+        const idx = i * 6;
+        kvPos[idx] = Math.cos(ang) * r0; kvPos[idx + 1] = Math.sin(ang) * r0 * 0.35; kvPos[idx + 2] = Math.sin(ang) * r0;
+        kvPos[idx + 3] = Math.cos(ang) * r1; kvPos[idx + 4] = Math.sin(ang) * r1 * 0.35; kvPos[idx + 5] = Math.sin(ang) * r1;
+        kvCol[idx] = V3_IDLE_TISSUE.r; kvCol[idx + 1] = V3_IDLE_TISSUE.g; kvCol[idx + 2] = V3_IDLE_TISSUE.b;
+        kvCol[idx + 3] = V3_IDLE_TISSUE.r; kvCol[idx + 4] = V3_IDLE_TISSUE.g; kvCol[idx + 5] = V3_IDLE_TISSUE.b;
+      }
+      const kvGeo = new THREE.BufferGeometry();
+      kvGeo.setAttribute('position', new THREE.BufferAttribute(kvPos, 3));
+      v3HorizonColAttr = new THREE.BufferAttribute(kvCol, 3);
+      kvGeo.setAttribute('color', v3HorizonColAttr);
+      v3HorizonRing = new THREE.LineSegments(
+        kvGeo,
+        new THREE.LineBasicMaterial({
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.9,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      v3HorizonRing.position.set(...cNode.pos);
+      v3Group.add(v3HorizonRing);
+    }
+
+    // Airy v3 Point-Cloud Somas (48 pts normal / 90 pts core)
+    for (const [id, node] of nodeMap.entries()) {
+      const nPts = node.core ? 90 : 48;
+      const basePts = new Float32Array(nPts * 3);
+      const curPts = new Float32Array(nPts * 3);
+      for (let i = 0; i < nPts; i++) {
+        const u = v3Rand() * 2 - 1;
+        const th = v3Rand() * Math.PI * 2;
+        const rad = node.radius * (0.45 + v3Rand() * 0.55);
+        const s = Math.sqrt(Math.max(0, 1 - u * u));
+        basePts[i * 3] = rad * s * Math.cos(th);
+        basePts[i * 3 + 1] = rad * u;
+        basePts[i * 3 + 2] = rad * s * Math.sin(th);
+      }
+      curPts.set(basePts);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(curPts, 3));
+      const mat = new THREE.PointsMaterial({
+        color: V3_IDLE_HIGHLIGHT.clone(),
+        size: node.core ? 0.14 : 0.10,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const pts = new THREE.Points(geo, mat);
+      pts.position.set(...node.pos);
+      pts.renderOrder = 5;
+      v3Group.add(pts);
+      v3SomaClouds[id] = { pts, geo, mat, basePts };
+    }
+
+    v3Group.visible = visualMode === 'dendritic';
+    worldGroup.add(v3Group);
+
     // 3. Luminous Point-Cloud Somas + Per-Node Spinning Wireframe Energy Cages
     for (const [id, node] of nodeMap.entries()) {
       const ptsCount = node.core ? 360 : 160;
@@ -988,6 +1175,16 @@ export function mountConnectome(container, opts = {}) {
       if (tr.waves.length > 8) tr.waves.shift();
     } else {
       strands = [makeFallbackStrand(aNode, bNode)];
+    }
+
+    // Also light up the v3 Dendritic Connectome ribbon decay trail
+    const v3Tr = v3TractRanges[`${a}->${b}`];
+    if (v3Tr) {
+      const nowMs = performance.now();
+      const isCrit = col.r > 0.85 && col.g < 0.3;
+      v3Tr.decayMs = isCrit ? 120000 : 85000;
+      v3Tr.decayUntil = nowMs + v3Tr.decayMs;
+      v3Tr.color.copy(col);
     }
 
     const srcSoma = somaMeshes[a];
@@ -1236,15 +1433,12 @@ export function mountConnectome(container, opts = {}) {
     const targetBg = isDendritic ? BG_DENDRITIC : BG_VOID;
     scene.background.copy(targetBg);
     scene.fog.color.copy(targetBg);
-    scene.fog.density = isDendritic ? 0.014 : 0.024;
+    scene.fog.density = isDendritic ? 0.0 : 0.024;
 
-    if (neuralMat) {
-      neuralMat.opacity = isDendritic ? 0.54 : 0.92;
-    }
-    if (boutonMat) {
-      boutonMat.size = isDendritic ? 0.095 : 0.115;
-      boutonMat.opacity = isDendritic ? 0.84 : 0.92;
-    }
+    if (v3Group) v3Group.visible = isDendritic;
+    if (neuralMesh) neuralMesh.visible = !isDendritic;
+    if (boutonCloud) boutonCloud.visible = !isDendritic;
+    if (gyroGroup) gyroGroup.visible = !isDendritic;
 
     if (cortexLines && cortexMat) {
       cortexLines.visible = visualMode === 'neural';
@@ -1259,12 +1453,7 @@ export function mountConnectome(container, opts = {}) {
       starField.rotation.y -= dt * 0.016;
     }
 
-    if (gyroGroup && gyroPlasma && gyroRing1 && gyroRing2 && gyroRate) {
-      const gyroOp = isDendritic ? 0.34 : 0.85;
-      gyroPlasma.material.opacity = gyroOp;
-      gyroRing1.material.opacity = gyroOp;
-      gyroRing2.material.opacity = gyroOp;
-      gyroRate.material.opacity = gyroOp;
+    if (gyroGroup && gyroPlasma && gyroRing1 && gyroRing2 && gyroRate && !isDendritic) {
       gyroPlasma.rotation.y -= dt * (1.2 + clusterHeat * 1.4 + coreMetrics.rate * 0.08);
       gyroPlasma.rotation.z += dt * (0.8 + clusterHeat * 0.9);
       gyroRing1.rotation.y += dt * (0.65 + coreMetrics.ring1 * 2.2 + clusterHeat * 0.6);
@@ -1273,9 +1462,84 @@ export function mountConnectome(container, opts = {}) {
       gyroRate.rotation.y += dt * (0.30 + Math.min(3.2, coreMetrics.rate * 0.06));
     }
 
+    // Update authentic v3 Dendritic Connectome visuals when active
+    if (isDendritic && v3TissueColAttr) {
+      if (v3HorizonRing && v3HorizonColAttr) {
+        v3HorizonRing.rotation.y += (0.002 + Math.min(0.025, coreMetrics.rate / 2200.0));
+        const KV_RAYS = 120;
+        const litRays = Math.round(Math.max(0, Math.min(1, coreMetrics.ring1)) * KV_RAYS);
+        const kvActiveCol = coreMetrics.ring1 >= 0.85 ? V3_SIGNAL.amber : V3_SIGNAL.cyan;
+        const kvArr = v3HorizonColAttr.array;
+        for (let i = 0; i < KV_RAYS; i++) {
+          const c = i < litRays ? kvActiveCol : V3_IDLE_TISSUE;
+          const idx = i * 6;
+          kvArr[idx] = c.r; kvArr[idx + 1] = c.g; kvArr[idx + 2] = c.b;
+          kvArr[idx + 3] = c.r; kvArr[idx + 4] = c.g; kvArr[idx + 5] = c.b;
+        }
+        v3HorizonColAttr.needsUpdate = true;
+      }
+
+      const v3Arr = v3TissueColAttr.array;
+      const dimFactor = highlightedTracts ? 0.22 : 1.0;
+
+      for (const [id, range] of Object.entries(v3ArborRanges)) {
+        const node = nodeMap.get(id);
+        const s = v3SomaClouds[id];
+        if (!node || !s) continue;
+        const st = node.state;
+        const warn = st.status === 'warn' || (st.temp != null && st.temp >= 75) || st.mem >= 0.85;
+        const hot = st.status === 'err' || (st.temp != null && st.temp >= 82) || st.mem >= 0.94 || node.core;
+        const energy = Math.min(1.0, st.load * 0.85);
+        const baseCol = hot
+          ? V3_SIGNAL.crimson
+          : (warn ? V3_SIGNAL.amber : V3_IDLE_TISSUE.clone().lerp(V3_SIGNAL.cyan, energy * 0.65));
+
+        for (let v = range.startVertex; v < range.startVertex + range.count; v++) {
+          v3Arr[v * 3] = baseCol.r * dimFactor;
+          v3Arr[v * 3 + 1] = baseCol.g * dimFactor;
+          v3Arr[v * 3 + 2] = baseCol.b * dimFactor;
+        }
+
+        const scale = 1.0 + Math.min(0.42, st.mem * 0.42);
+        s.pts.scale.setScalar(scale);
+        s.mat.color.copy(baseCol);
+        if (st.mem > 0.85) {
+          const posAttr = s.geo.getAttribute('position');
+          for (let i = 0; i < posAttr.count; i++) {
+            posAttr.array[i * 3] = s.basePts[i * 3] + (Math.sin(nowMs * 0.04 + i) * 0.055);
+            posAttr.array[i * 3 + 1] = s.basePts[i * 3 + 1] + (Math.cos(nowMs * 0.05 + i) * 0.055);
+            posAttr.array[i * 3 + 2] = s.basePts[i * 3 + 2] + (Math.sin(nowMs * 0.03 + i * 2) * 0.055);
+          }
+          posAttr.needsUpdate = true;
+        }
+      }
+
+      const seenV3 = new Set();
+      for (const info of Object.values(v3TractRanges)) {
+        if (seenV3.has(info)) continue;
+        seenV3.add(info);
+        const k1 = `${info.from}->${info.to}`;
+        const k2 = `${info.to}->${info.from}`;
+        const isHoverHit = highlightedTracts && (highlightedTracts.has(k1) || highlightedTracts.has(k2));
+        let c = V3_IDLE_TISSUE.clone().multiplyScalar(dimFactor);
+        if (isHoverHit) {
+          c = V3_SIGNAL.cyan.clone();
+        } else if (info.decayUntil > nowMs) {
+          const frac = Math.max(0, (info.decayUntil - nowMs) / info.decayMs);
+          c = V3_IDLE_TISSUE.clone().lerp(info.color, frac).multiplyScalar(dimFactor);
+        }
+        for (let v = info.startVertex; v < info.startVertex + info.count; v++) {
+          v3Arr[v * 3] = c.r;
+          v3Arr[v * 3 + 1] = c.g;
+          v3Arr[v * 3 + 2] = c.b;
+        }
+      }
+      v3TissueColAttr.needsUpdate = true;
+    }
+
     // Update braided axon tracts (4.5s plasma afterglow + white-hot wavefronts)
-    const restTissue = isDendritic ? DENDRITIC_TISSUE : (isCosmic ? COSMIC_TISSUE : IDLE_TISSUE);
-    const restBouton = isDendritic ? DENDRITIC_BOUTON : (isCosmic ? COSMIC_BOUTON : BOUTON_IDLE);
+    const restTissue = isCosmic ? COSMIC_TISSUE : IDLE_TISSUE;
+    const restBouton = isCosmic ? COSMIC_BOUTON : BOUTON_IDLE;
     if (colAttr && boutonColAttr) {
       const colArr = colAttr.array;
       const edgeDecay = Math.exp(-dt / 4.5);
@@ -1360,27 +1624,25 @@ export function mountConnectome(container, opts = {}) {
         }
         pAttr.needsUpdate = true;
 
+        sm.pts.visible = !isDendritic;
+        sm.cage.visible = !isDendritic;
+
         const stageCol =
           st.status === 'offline'
             ? restTissue
             : (st.status === 'err' || st.mem >= 0.92 || (st.temp != null && st.temp >= 80))
             ? SIGNAL_PALETTE.crimson
             : (st.status === 'warn' || st.mem >= 0.85 || (st.temp != null && st.temp >= 75))
-            ? (isDendritic ? DENDRITIC_WARN : SIGNAL_PALETTE.amber)
-            : isDendritic
-            ? (node.core ? DENDRITIC_CORE : (fireLevel > 0.3 ? sm.flashColor : DENDRITIC_NODE))
+            ? SIGNAL_PALETTE.amber
             : (isCosmic && fireLevel < 0.25 ? COSMIC_CORE : sm.flashColor);
 
-        tmpCol.copy(restTissue).lerp(stageCol, Math.min(1, st.status === 'offline' ? 0.15 : (isDendritic ? (0.55 + flare * 0.35) : (0.45 + flare * 0.55))));
+        tmpCol.copy(restTissue).lerp(stageCol, Math.min(1, st.status === 'offline' ? 0.15 : (0.45 + flare * 0.55)));
         if (fireLevel > 0.35 && st.status !== 'offline') {
-          tmpCol.lerp(WHITE_HOT, (fireLevel - 0.35) * (isDendritic ? 0.65 : 1.15));
+          tmpCol.lerp(WHITE_HOT, (fireLevel - 0.35) * 1.15);
         }
         sm.mat.color.copy(tmpCol);
-        sm.mat.size = isDendritic
-          ? (node.core ? 0.105 : 0.082) * (1.0 + fireLevel * 0.25)
-          : (node.core ? 0.145 : 0.11) * (1.0 + fireLevel * 0.55);
+        sm.mat.size = (node.core ? 0.145 : 0.11) * (1.0 + fireLevel * 0.55);
 
-        sm.cage.visible = !isDendritic;
         sm.cageMat.color.copy(restTissue).lerp(stageCol, Math.min(1, 0.25 + fireLevel * 0.75));
         if (fireLevel > 0.5) sm.cageMat.color.lerp(WHITE_HOT, (fireLevel - 0.5) * 0.8);
         sm.cageMat.opacity = Math.min(0.95, (st.status === 'offline' ? 0.08 : 0.18) + fireLevel * 0.78);
@@ -1583,6 +1845,19 @@ export function mountConnectome(container, opts = {}) {
     applyMessage,
     replayEvent(ev) {
       emitEvent(ev, { burstCount: 36, hopDelayMs: 220, latencyScale: 1.4 });
+    },
+    highlightEvent(ev) {
+      if (!ev || !Array.isArray(ev.path) || ev.path.length < 2) {
+        highlightedTracts = null;
+        return;
+      }
+      highlightedTracts = new Set();
+      for (let i = 0; i < ev.path.length - 1; i++) {
+        highlightedTracts.add(`${ev.path[i]}->${ev.path[i + 1]}`);
+      }
+    },
+    clearHighlight() {
+      highlightedTracts = null;
     },
     triggerSurge,
     selectNode,
